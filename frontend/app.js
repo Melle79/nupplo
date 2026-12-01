@@ -10146,6 +10146,25 @@ function renderLists(lists) {
   angeboteEintragen(box);
 }
 
+/* Unter jedem offenen Posten einer Verkaufsliste: Was davon liegt in der
+   Sammlung? Grün, wenn der Zustand des Postens da ist, blau, wenn nur der
+   andere, rot, wenn gar nichts (Sven 01.12.2026, wie in der iOS-App). */
+function bestandZeile(it) {
+  const b = it.bestand || {};
+  const hier = it.condition === "new" ? "new" : "used";
+  const dort = hier === "new" ? "used" : "new";
+  const zust = (z) => (z === "new" ? tr("neu") : tr("gebraucht"));
+  if (b[hier] > 0) {
+    return `<div class="sub bestand bestand-da">${esc(tr("In der Sammlung: {n}× {zustand}",
+      { n: b[hier], zustand: zust(hier) }))}</div>`;
+  }
+  if (b[dort] > 0) {
+    return `<div class="sub bestand bestand-anders">${esc(tr("In der Sammlung: {n}× {zustand}",
+      { n: b[dort], zustand: zust(dort) }))}</div>`;
+  }
+  return `<div class="sub bestand bestand-fehlt">${esc(tr("Nicht in der Sammlung"))}</div>`;
+}
+
 function listItemRow(it, dealer, verkauf = false) {
   const condPrice = it.condition === "new"
     ? (it.price_new || it.price_used) : (it.price_used || it.price_new);
@@ -10163,6 +10182,7 @@ function listItemRow(it, dealer, verkauf = false) {
       <strong>${esc(nameAnzeige(it))}</strong>
       <div class="sub">${esc(it.item_id)}${it.qty > 1 ? ` · ${it.qty}×` : ""} · ${it.condition === "new" ? tr("Neu") : tr("Gebraucht")}${prices ? " · " + prices : ""}${it.paid_price != null ? esc(verkauf ? tr(" · Erlös {sum}", { sum: fmtEur(it.paid_price) }) : tr(" · Einkauf {sum}", { sum: fmtEur(it.paid_price) })) : ""}</div>
       ${doneInfo}
+      ${verkauf && !it.done && it.bestand ? bestandZeile(it) : ""}
       ${verkauf && it.im_netz && !it.done ? `<span class="badge badge-owned">${esc(tr("🤝 im Netz"))}</span>` : ""}
       ${!it.done && dealer ? `
       <!-- Einkaufspreis mit kleinem ✓ und daneben der Zustand als Pille.
@@ -10230,7 +10250,19 @@ async function verkaufVerbuchen(list, iid, btn) {
   const erloes = roh ? betragLesen(roh) : null;
   if (roh && erloes == null) { toast(tr("Das ist kein Betrag.")); return; }
   const aktiv = row.querySelector("[data-ic].sel");
-  const zustand = aktiv ? aktiv.dataset.ic : ((it && it.condition) || "used");
+  let zustand = aktiv ? aktiv.dataset.ic : ((it && it.condition) || "used");
+  // Liegt die Figur nur im anderen Zustand in der Sammlung, nachfragen,
+  // statt den Server mit „Nicht in der Sammlung“ abbrechen zu lassen.
+  const b = (it && it.bestand) || {};
+  const anders = zustand === "new" ? "used" : "new";
+  if (!(b[zustand] > 0) && b[anders] > 0) {
+    const ok = await frage(anders === "new"
+      ? tr("Nur als neu in der Sammlung – als neu verkaufen?")
+      : tr("Nur als gebraucht in der Sammlung – als gebraucht verkaufen?"),
+      { ok: anders === "new" ? tr("Als neu verkaufen") : tr("Als gebraucht verkaufen") });
+    if (!ok) return;
+    zustand = anders;
+  }
   btn.disabled = true;
   try {
     const res = await api(`/lists/items/${iid}/receive`, { method: "POST",
@@ -10759,6 +10791,73 @@ async function importCsvFile(file) {
         .map((e) => tr("Zeile {n}: {grund}", { n: e.line, grund: e.error })).join("\n")
         + (res.error_count > res.errors.length ? "\n…" : ""));
     }
+  } catch (e) { toast(e.message); }
+}
+
+/* BrickLink-XML (Sven 01.12.2026). Export als Datei vom Server, Import in
+   zwei Schritten: erst die Vorschau, dann nach Rückfrage schreiben. */
+async function exportBricklinkXml(was) {
+  const resp = await fetch("/api/export/bricklink.xml?was=" + was,
+    { headers: { Authorization: "Bearer " + state.token } });
+  if (!resp.ok) throw new Error(tr("Export fehlgeschlagen"));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await resp.blob());
+  a.download = was === "wunschliste" ? "nupplo-wunschliste.xml" : "nupplo-sammlung.xml";
+  document.body.appendChild(alsEigenMerken(a));
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast(tr("Als BrickLink-XML exportiert ✔"));
+}
+
+async function importXmlFile(file) {
+  let xml;
+  try { xml = await file.text(); } catch (_) { toast(tr("Datei konnte nicht gelesen werden")); return; }
+  const wahl = await appDialog({
+    titel: tr("BrickLink-XML importieren"),
+    text: tr("Preise und Kaufbuch kommen nicht mit. Was nicht in der Datei steht, bleibt, wie es ist."),
+    felder: [
+      { name: "ziel", label: tr("Wohin?"), typ: "auswahl", wert: "sammlung",
+        optionen: [{ wert: "sammlung", label: tr("In die Sammlung") },
+                   { wert: "wunschliste", label: tr("Auf die Wunschliste") }] },
+      { name: "modus", label: tr("Schon vorhandene Einträge"), typ: "auswahl",
+        wert: "zusammenfuehren",
+        optionen: [{ wert: "zusammenfuehren", label: tr("Zusammenführen: Mengen addieren") },
+                   { wert: "ersetzen", label: tr("Ersetzen: Mengen aus der Datei übernehmen") }] }],
+    ok: tr("Vorschau"),
+  });
+  if (!wahl) return;
+  const body = { xml, ziel: wahl.ziel, modus: wahl.modus };
+  let v;
+  try {
+    v = await api("/import/xml/vorschau", { method: "POST", body });
+  } catch (e) { toast(e.message); return; }
+  const n = v.anzahl || {};
+  const zeilen = [];
+  if (n.neu) zeilen.push(tr("{n} neu", { n: n.neu }));
+  if (n.zusammenfuehren) zeilen.push(tr("{n} zusammengeführt (Menge addiert)", { n: n.zusammenfuehren }));
+  if (n.ersetzen) zeilen.push(tr("{n} mit neuer Menge aus der Datei", { n: n.ersetzen }));
+  if (n.unveraendert || n.vorhanden) zeilen.push(tr("{n} schon so vorhanden", { n: (n.unveraendert || 0) + (n.vorhanden || 0) }));
+  if (v.weniger) zeilen.push(tr("⚠️ Bei {n} Einträgen wird die Menge kleiner.", { n: v.weniger }));
+  if (v.fehler_gesamt) {
+    zeilen.push(tr("{n} Zeilen werden übersprungen:", { n: v.fehler_gesamt }));
+    v.fehler.slice(0, 8).forEach((f) => zeilen.push("  " + (f.item_id || "#" + f.nr) + ": " + tr(f.grund)));
+  }
+  if (v.ziel === "sammlung" && v.wunschliste_datei) {
+    zeilen.push(tr("Hinweis: Die Datei sieht wie eine Wanted List aus."));
+  }
+  const aendert = (n.neu || 0) + (n.zusammenfuehren || 0) + (n.ersetzen || 0);
+  if (!aendert) {
+    await hinweis(tr("Nichts zu übernehmen.") + "\n\n" + zeilen.join("\n"));
+    return;
+  }
+  const ok = await frage(tr("So würde der Import aussehen:") + "\n\n" + zeilen.join("\n")
+    + "\n\n" + tr("Vorher legt Nupplo eine Sicherheitskopie an (Mehr → Sicherung)."),
+    { ok: tr("Importieren"), gefahr: !!v.weniger });
+  if (!ok) return;
+  try {
+    await api("/import/xml", { method: "POST", body });
+    toast(tr("Import fertig ✔"));
   } catch (e) { toast(e.message); }
 }
 
@@ -14761,6 +14860,14 @@ document.addEventListener("DOMContentLoaded", async () => {
       toast(tr("Vorschlag steht jetzt auf {pct} % ✔", { pct }));
     } catch (e) { toast(e.message); }
   });
+  $("btn-xml-import").addEventListener("click", () => $("xml-file").click());
+  $("xml-file").addEventListener("change", (ev) => {
+    const file = ev.target.files[0];
+    ev.target.value = "";
+    if (file) importXmlFile(file);
+  });
+  $("btn-xml-col").addEventListener("click", () => exportBricklinkXml("sammlung").catch((e) => toast(e.message)));
+  $("btn-xml-want").addEventListener("click", () => exportBricklinkXml("wunschliste").catch((e) => toast(e.message)));
   $("btn-csv-import").addEventListener("click", () => $("csv-file").click());
   $("csv-file").addEventListener("change", (ev) => {
     const file = ev.target.files[0];

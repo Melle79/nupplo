@@ -1623,6 +1623,31 @@ addresses, and **🔄 Retry priceless items** also covers the ones never tried.
 
 ---
 
+### 10.3 BrickLink XML
+
+Both are only available in Collector-Pro mode.
+
+**Export:** *More → Collector-Pro → Collection as BrickLink XML* or
+*Wishlist as BrickLink XML*. You can upload the file to BrickLink,
+the collection as inventory and the wishlist as a wanted list, and other
+programs that know this format read it too. Prices, the purchase ledger
+and pictures are not included.
+
+**Import:** *More → Collector-Pro → 📥 Import BrickLink
+XML*. You choose whether it goes into the collection or onto the wishlist,
+and what happens to entries you already have:
+
+- **Merge:** the quantity from the file is added.
+- **Replace:** the quantity from the file applies.
+
+Nupplo then shows a **preview** of what is new, what changes and which
+lines it skips (such as books or catalogues, which Nupplo does not keep).
+Nothing is written until you confirm, and Nupplo makes a safety copy first
+(11.1). Nothing is ever deleted: anything not in the file stays as it is.
+Prices in the file are ignored; Nupplo fetches names and prices itself.
+Nupplo does not keep part colours; the BrickLink colour number goes into
+the note.
+
 ## 11. Backup, restore & updates
 
 ### 11.1 Backup (admin)

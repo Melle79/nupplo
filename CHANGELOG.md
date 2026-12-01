@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.11.0 – Dezember 2026
+
+### Neu
+- **BrickLink-XML exportieren und importieren** (Sammlerprofi). Sammlung und
+  Wunschliste lassen sich im Format von BrickLinks Upload speichern, als
+  Inventar oder Wanted List, ohne Preise. Der Import fragt, ob er in die
+  Sammlung oder auf die Wunschliste geht und ob vorhandene Mengen addiert
+  oder ersetzt werden, zeigt erst eine Vorschau, legt vor dem Schreiben eine
+  Sicherheitskopie an und löscht nie etwas. Preise und Kaufbuch kommen nicht
+  mit (`GET /api/export/bricklink.xml`, `POST /api/import/xml/vorschau`,
+  `POST /api/import/xml`; Handbuch 10.3).
+- **Verkaufslisten zeigen den Bestand.** Unter jedem offenen Posten steht,
+  was davon in der Sammlung ist: grün „In der Sammlung: 2× gebraucht“, wenn
+  der Zustand passt, blau, wenn nur der andere Zustand da ist, rot „Nicht in
+  der Sammlung“. Liegt die Figur nur im anderen Zustand vor, fragt „Verkauft
+  – raus aus der Sammlung“ nach („Nur als neu in der Sammlung – als neu
+  verkaufen?“), statt mit einer Fehlermeldung abzubrechen. Wie in der
+  iOS-App.
+
 ## 3.10.0 – November 2026
 
 Das große Update zum Start der Apps für iPhone, iPad und Mac. Es fasst die

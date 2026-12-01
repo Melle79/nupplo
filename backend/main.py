@@ -5184,6 +5184,186 @@ def import_csv(body: CsvImportBody, user: dict = Depends(dealer_user)):
             "errors": errors[:20], "error_count": len(errors)}
 
 
+# ---------------------------------------------------------------- BrickLink-XML
+
+# Export und Import im Format von BrickLinks Upload (Sven 01.12.2026). Das
+# Format steht in `xml_austausch.py`. Der Import geht in zwei Schritten:
+# `vorschau` sagt genau, was sich ändern würde, erst `import` schreibt – und
+# legt vorher eine Sicherheitskopie an. Preise und Kaufbuch kommen nicht mit.
+
+
+class XmlImportBody(BaseModel):
+    xml: str = Field(min_length=1, max_length=5_000_000)
+    ziel: str = Field(default="sammlung", pattern="^(sammlung|wunschliste)$")
+    # zusammenfuehren: Mengen addieren. ersetzen: Mengen aus der Datei
+    # übernehmen. Was nicht in der Datei steht, bleibt in beiden Fällen.
+    modus: str = Field(default="zusammenfuehren", pattern="^(zusammenfuehren|ersetzen)$")
+
+
+@app.get("/api/export/bricklink.xml")
+def export_bricklink_xml(was: str = "sammlung", user: dict = Depends(dealer_user)):
+    """Nur für Sammlerprofis, wie der Import (Sven 01.12.2026: eine Art
+    Elternmodus)."""
+    import xml_austausch
+    if was not in ("sammlung", "wunschliste"):
+        raise HTTPException(400, "Unbekannt – sammlung oder wunschliste")
+    with core.db() as conn:
+        if was == "sammlung":
+            zeilen = [dict(r) for r in conn.execute(
+                "SELECT item_type, item_id, quantity, condition, notes "
+                "FROM collection ORDER BY item_type, item_id, condition")]
+        else:
+            zeilen = [dict(r) for r in conn.execute(
+                "SELECT item_type, item_id, 1 AS quantity, notes "
+                "FROM wanted ORDER BY item_type, item_id")]
+    datei = "nupplo-%s.xml" % was
+    return Response(xml_austausch.schreiben(zeilen, wunschliste=was == "wunschliste"),
+                    media_type="application/xml",
+                    headers={"Content-Disposition": f'attachment; filename="{datei}"'})
+
+
+def _xml_plan(conn, body: XmlImportBody) -> dict:
+    """Was der Import täte – für Vorschau und Import dasselbe."""
+    import xml_austausch
+    try:
+        gelesen = xml_austausch.lesen(body.xml)
+    except xml_austausch.XmlFehler as e:
+        raise HTTPException(400, str(e))
+    plan, gesehen = [], {}
+    for z in gelesen["zeilen"]:
+        nummer, _ = _bricklink_nummer(z["item_id"], z["item_type"])
+        z = {**z, "item_id": nummer}
+        if body.ziel == "wunschliste":
+            schluessel = (nummer.lower(), z["item_type"])
+            if schluessel in gesehen:
+                continue
+            gesehen[schluessel] = True
+            da = conn.execute("SELECT 1 FROM wanted WHERE lower(item_id) = ? "
+                              "AND item_type = ?", schluessel).fetchone()
+            plan.append({**z, "aktion": "vorhanden" if da else "neu", "bisher": None})
+            continue
+        zustand = z["zustand"] or "used"
+        schluessel = (nummer.lower(), z["item_type"], zustand)
+        if schluessel in gesehen:      # dieselbe Figur zweimal in der Datei
+            gesehen[schluessel]["menge"] += z["menge"]
+            continue
+        ex = conn.execute("SELECT id, quantity FROM collection WHERE "
+                          "lower(item_id) = ? AND item_type = ? AND condition = ?",
+                          schluessel).fetchone()
+        eintrag = {**z, "zustand": zustand, "id": ex["id"] if ex else None,
+                   "bisher": ex["quantity"] if ex else None,
+                   "aktion": "neu" if not ex else body.modus}
+        gesehen[schluessel] = eintrag
+        plan.append(eintrag)
+    for e in plan:
+        if body.ziel == "sammlung" and e["bisher"] is not None:
+            e["danach"] = (e["bisher"] + e["menge"] if body.modus == "zusammenfuehren"
+                           else e["menge"])
+            if e["danach"] == e["bisher"]:
+                e["aktion"] = "unveraendert"
+        elif body.ziel == "sammlung":
+            e["danach"] = e["menge"]
+    return {"wunschliste_datei": gelesen["wunschliste"], "plan": plan,
+            "fehler": gelesen["fehler"]}
+
+
+def _xml_zaehlen(plan: list) -> dict:
+    n = {}
+    for e in plan:
+        n[e["aktion"]] = n.get(e["aktion"], 0) + 1
+    return n
+
+
+@app.post("/api/import/xml/vorschau")
+def import_xml_vorschau(body: XmlImportBody, user: dict = Depends(dealer_user)):
+    """Ändert nichts. Sagt je Zeile, was der Import täte."""
+    with core.db() as conn:
+        p = _xml_plan(conn, body)
+    zeilen = [{k: e.get(k) for k in ("item_type", "item_id", "zustand", "menge",
+                                      "bisher", "danach", "aktion")}
+              for e in p["plan"]]
+    weniger = sum(1 for e in p["plan"]
+                  if e.get("danach") is not None and e["bisher"] is not None
+                  and e["danach"] < e["bisher"])
+    return {"ziel": body.ziel, "modus": body.modus,
+            "wunschliste_datei": p["wunschliste_datei"],
+            "anzahl": _xml_zaehlen(p["plan"]), "weniger": weniger,
+            "zeilen": zeilen[:500], "zeilen_gesamt": len(zeilen),
+            "fehler": p["fehler"][:50], "fehler_gesamt": len(p["fehler"])}
+
+
+def _sicherheitskopie(grund: str) -> str:
+    """Den jetzigen Stand wegschreiben, bevor ein Import Mengen ändert."""
+    import datetime
+    bdir = os.path.join(os.path.dirname(core.DB_PATH), "backups")
+    os.makedirs(bdir, exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    ziel = os.path.join(bdir, f"brickfolio-manuell-{stamp}.db")
+    live, dst = sqlite3.connect(core.DB_PATH), sqlite3.connect(ziel)
+    try:
+        live.backup(dst)
+        core.als_einzeldatei(dst)
+    finally:
+        dst.close()
+        live.close()
+    print(f"[nupplo] Sicherheitskopie vor {grund}: {os.path.basename(ziel)}", flush=True)
+    return os.path.basename(ziel)
+
+
+@app.post("/api/import/xml")
+def import_xml(body: XmlImportBody, user: dict = Depends(dealer_user)):
+    """Den Plan aus der Vorschau ausführen.
+
+    Gelöscht wird nie etwas: Was nicht in der Datei steht, bleibt. „Ersetzen“
+    setzt nur die Mengen der Einträge, die in der Datei stehen. Vorher legt
+    Nupplo eine Sicherheitskopie an, sie steht unter Mehr → Sicherung.
+    """
+    now = int(time.time())
+    with core.db() as conn:
+        p = _xml_plan(conn, body)
+    aendert = any(e["aktion"] not in ("vorhanden", "unveraendert") for e in p["plan"])
+    kopie = _sicherheitskopie("dem XML-Import") if aendert else None
+    with core.db() as conn:
+        for e in p["plan"]:
+            notiz = e["notiz"]
+            if e["farbe"]:
+                # Nupplo führt keine Teilefarben; so geht sie nicht verloren.
+                notiz = (notiz + " · " if notiz else "") + f"BrickLink-Farbe {e['farbe']}"
+            if body.ziel == "wunschliste":
+                if e["aktion"] != "neu":
+                    continue
+                name = _xml_name(conn, e["item_id"], e["item_type"])
+                conn.execute(
+                    "INSERT INTO wanted (item_id, item_type, name, img_url, "
+                    "bricklink_url, notes, added_by, added_at) "
+                    "VALUES (?, ?, ?, '', '', ?, ?, ?)",
+                    (e["item_id"], e["item_type"], name, notiz, user["id"], now))
+            elif e["aktion"] == "neu":
+                name = _xml_name(conn, e["item_id"], e["item_type"])
+                conn.execute(
+                    "INSERT INTO collection (item_id, item_type, name, img_url, "
+                    "bricklink_url, quantity, condition, notes, added_by, "
+                    "added_at, theme) VALUES (?, ?, ?, '', '', ?, ?, ?, ?, ?, ?)",
+                    (e["item_id"], e["item_type"], name, e["danach"], e["zustand"],
+                     notiz, user["id"], now,
+                     themes.for_item(e["item_id"], e["item_type"]) or None))
+            elif e["aktion"] in ("zusammenfuehren", "ersetzen"):
+                conn.execute("UPDATE collection SET quantity = ? WHERE id = ?",
+                             (e["danach"], e["id"]))
+                if e["danach"] < e["bisher"]:
+                    # Weniger Stücke: das Kaufbuch geht mit, wie beim Verkauf.
+                    _kaufbuch_abgang(conn, e["id"], e["bisher"] - e["danach"])
+    return {"ok": True, "anzahl": _xml_zaehlen(p["plan"]),
+            "fehler_gesamt": len(p["fehler"]), "sicherheitskopie": kopie}
+
+
+def _xml_name(conn, nummer: str, typ: str) -> str:
+    """BrickLink-XML hat keine Namen. Der Katalog der Instanz kennt sie."""
+    r = conn.execute("SELECT name FROM katalog_index WHERE lower(item_no) = ? "
+                     "AND item_type = ? LIMIT 1", (nummer.lower(), typ)).fetchone()
+    return (r["name"] if r and r["name"] else nummer)
+
+
 # ---------------------------------------------------------------- Sicherung (Admin)
 
 # `purchases` fehlte hier bis 2.18.0 – das Kaufbuch war damit nach jeder
@@ -9649,6 +9829,20 @@ def get_lists(archived: int = 0, user: dict = Depends(current_user)):
             "WHERE l.archived = ? ORDER BY i.done, i.added_at",
             (1 if archived else 0,)).fetchall()
         mit_namen = _namen_de_anhaengen([dict(r) for r in alle])
+        # Auf Verkaufslisten steht unter jedem offenen Posten, was davon in
+        # der Sammlung ist – je Zustand, wie in der iOS-App (Sven 01.12.2026).
+        verkauf = {l["id"] for l in lists if l["art"] == "verkauf"}
+        if verkauf:
+            bestand: dict = {}
+            for r in conn.execute(
+                    "SELECT item_id, item_type, condition, SUM(quantity) AS n "
+                    "FROM collection GROUP BY item_id, item_type, condition"):
+                bestand.setdefault((r["item_id"], r["item_type"]), {})[
+                    "new" if r["condition"] == "new" else "used"] = r["n"]
+            for r, z in zip(alle, mit_namen):
+                if r["list_id"] in verkauf and not r["done"]:
+                    b = bestand.get((r["item_id"], r["item_type"]), {})
+                    z["bestand"] = {"new": b.get("new", 0), "used": b.get("used", 0)}
         je_liste: dict = {}
         for r, z in zip(alle, mit_namen):
             je_liste.setdefault(r["list_id"], []).append((r, z))

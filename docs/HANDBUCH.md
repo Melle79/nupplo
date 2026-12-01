@@ -2251,6 +2251,31 @@ nie versuchten Artikel.
 
 ---
 
+### 10.3 BrickLink-XML
+
+Beides gibt es nur im Sammlerprofi-Modus.
+
+**Export:** *Mehr → Sammlerprofi → Sammlung als BrickLink-XML* bzw.
+*Wunschliste als BrickLink-XML*. Die Datei lässt sich
+bei BrickLink hochladen, die Sammlung als Inventar, die Wunschliste als
+Wanted List, und andere Programme, die dieses Format kennen, lesen sie
+auch. Preise, Kaufbuch und Bilder stehen nicht darin.
+
+**Import:** *Mehr → Sammlerprofi → 📥 BrickLink-XML
+importieren*. Du wählst, ob es in die Sammlung oder auf die Wunschliste
+geht und was mit schon vorhandenen Einträgen passiert:
+
+- **Zusammenführen:** Die Menge aus der Datei kommt dazu.
+- **Ersetzen:** Die Menge aus der Datei gilt.
+
+Danach zeigt Nupplo eine **Vorschau**, was neu dazukommt, was sich ändert
+und welche Zeilen es überspringt (etwa Bücher oder Kataloge, die Nupplo
+nicht führt). Erst wenn du bestätigst, wird geschrieben, und vorher legt
+Nupplo eine Sicherheitskopie an (11.1). Gelöscht wird nie etwas: Was nicht
+in der Datei steht, bleibt, wie es ist. Preise in der Datei werden
+übergangen, Namen und Preise holt Nupplo selbst. Teilefarben führt Nupplo
+nicht; die BrickLink-Farbnummer landet in der Notiz.
+
 ## 11. Sicherung, Wiederherstellung & Updates
 
 ### 11.1 Sicherung (Admin)

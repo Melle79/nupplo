@@ -1765,6 +1765,11 @@ header .logo-studs.small i:nth-child(4) { --noppen-tiefe: #00702E; }
 .fig-row.done { opacity: .45; }
 .fig-row.done strong { text-decoration: line-through; }
 .done-note { color: var(--green); font-weight: 800; }
+/* Bestand unter offenen Posten einer Verkaufsliste */
+.bestand { font-weight: 700; }
+.bestand-da { color: var(--green); }
+.bestand-anders { color: var(--blue); }
+.bestand-fehlt { color: var(--red); }
 .list-card > .set-figs { margin-top: 6px; }
 .paid-row {
   display: flex; align-items: center; gap: 8px;

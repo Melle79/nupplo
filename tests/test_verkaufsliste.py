@@ -181,3 +181,35 @@ def test_in_der_app_verkauft_wird_hier_nicht_still_zurueckgesetzt(ctx):
     with core.db() as conn:
         assert conn.execute("SELECT done FROM shopping_items WHERE id = ?",
                             (iid,)).fetchone()["done"] == 1
+
+
+def test_offene_posten_zeigen_den_bestand_je_zustand(ctx):
+    """Unter jedem offenen Posten steht, was davon in der Sammlung ist –
+    grün, blau oder rot zeigt die Oberfläche (Sven 01.12.2026)."""
+    c = ctx
+    _figur(c, "sw0001", menge=2, zustand="used")
+    _figur(c, "sw0002", menge=1, zustand="new")
+    lid = _verkaufsliste(c)
+    _auf_liste(c, lid, "sw0001")
+    _auf_liste(c, lid, "sw0002")
+    _auf_liste(c, lid, "sw0003")
+    posten = {p["item_id"]: p for p in c.get("/api/lists").json()["lists"][0]["items"]}
+    assert posten["sw0001"]["bestand"] == {"new": 0, "used": 2}
+    assert posten["sw0002"]["bestand"] == {"new": 1, "used": 0}
+    assert posten["sw0003"]["bestand"] == {"new": 0, "used": 0}
+
+
+def test_einkaufsliste_und_erledigte_posten_ohne_bestand(ctx):
+    c = ctx
+    _figur(c, "sw0001", menge=2)
+    lid = c.post("/api/lists", json={"name": "Flohmarkt"}).json()["id"]
+    _auf_liste(c, lid, "sw0001")
+    assert "bestand" not in c.get("/api/lists").json()["lists"][0]["items"][0]
+    vid = _verkaufsliste(c, "Verkauf")
+    iid = _auf_liste(c, vid, "sw0001")
+    assert c.post(f"/api/lists/items/{iid}/receive",
+                  json={"condition": "used"}).status_code == 200
+    # Der letzte Posten ist verkauft – die Liste wandert ins Archiv.
+    liste = next(l for l in c.get("/api/lists?archived=1").json()["lists"]
+                 if l["id"] == vid)
+    assert "bestand" not in liste["items"][0]
