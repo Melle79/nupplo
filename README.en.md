@@ -23,10 +23,33 @@ for anyone who buys and sells at flea markets.
 **Photo → recognition → collection.** Recognition runs on the free
 [Brickognize API](https://brickognize.com); prices, set inventories and
 metadata come from [BrickLink](https://www.bricklink.com) and
-[Rebrickable](https://rebrickable.com) (your own API keys required, see below).
+[Rebrickable](https://rebrickable.com). Prices for Star Wars and The Lord
+of the Rings come from the Nupplo price service without an account of your
+own; with your own BrickLink key you get prices for every theme.
 
 > 📖 The full **user manual** lives at [`docs/MANUAL.md`](docs/MANUAL.md)
 > · [🇩🇪 deutsche Fassung](docs/HANDBUCH.md).
+
+## The apps
+
+Nupplo is also available as an app. It works on its own and syncs with
+your Nupplo SE if you run one.
+
+| Device | Where |
+|---|---|
+| iPhone and iPad | [App Store](https://apps.apple.com/us/app/nupplo/id6838246100) |
+| Mac | [App Store](https://apps.apple.com/us/app/nupplo/id6838246100?platform=mac) |
+| Windows 10 and 11 | [Download from nupplo.com](https://nupplo.com/download/Nupplo-Setup.exe) |
+| Android | in closed testing, [join here](https://groups.google.com/g/nupplo-android-test) |
+
+**One collection on all your devices.** iPhone, iPad and Mac sync through
+your iCloud. With Nupplo SE at home, every device syncs through it,
+Windows and the browser included, and several family members share one
+collection. Without SE it also works through a folder in your own cloud,
+such as Google Drive or iCloud Drive; the collection is stored there
+encrypted ([format](docs/ORDNER-ABGLEICH.md)).
+
+The apps' code is not public. This repository contains Nupplo SE.
 
 ## Features
 
@@ -59,6 +82,11 @@ metadata come from [BrickLink](https://www.bricklink.com) and
 **Prices & value**
 - 💶 BrickLink average prices (new/used) fetched automatically in the
   background, with a built-in **price-history log** and per-item chart
+- 🏷 **Nupplo price service, no account needed**: Star Wars and The Lord of
+  the Rings minifigures with their BrickLink average prices, new and used,
+  updated daily. Sets from these themes are requested as soon as you open
+  them. The price service never learns what is in your collection. With your
+  own BrickLink key you get prices for every theme
 - 🌍 **Selectable price region** (More → Price region): worldwide, Germany,
   Austria, Switzerland or Europe – with no sales in the chosen region the app
   widens in two steps (Europe first, then worldwide). Existing prices can be
@@ -140,10 +168,14 @@ metadata come from [BrickLink](https://www.bricklink.com) and
   from your collection, it shows up in the Scan tab – and stays there until
   someone dismisses it. The app looks up the new number in the BrickLink
   Catalog Change Log and applies it everywhere with one click
-- 🌐 **External-access helper** (More → External access, admin): turns your
-  Cloudflare tunnel token into a ready-to-paste `docker-compose` block – reach the
-  app on the go without port forwarding. The app never starts the tunnel itself
-  (no Docker access); the token stays in the browser
+- 📡 **Nupplo Connect** (More → Outward → Access without port forwarding, admin): reach
+  your own instance on the go without port forwarding, a domain or a second
+  container. The instance keeps a connection to `connect.nupplo.com`, and the
+  apps pair once by QR code. Everything through it is end-to-end encrypted,
+  and it costs nothing ([protocol](docs/CONNECT.md))
+- 🌐 **Your own Cloudflare tunnel, with a helper** (More → Outward → Your own Cloudflare tunnel, admin): turns
+  your tunnel token into a ready-to-paste `docker-compose` block. The app never
+  starts the tunnel itself (no Docker access); the token stays in the browser
 - 🐞 **Error report** (More → Error report, admin): errors from every device
   report themselves to your own server and identical ones are grouped. With a
   GitHub token stored, one click turns an entry into an issue; API keys and the
@@ -272,10 +304,10 @@ docker compose up -d --build
 |---|---|---|
 | `ADMIN_USER` / `ADMIN_PASSWORD` | no | Optional: create the admin automatically (otherwise via browser setup) |
 | `DB_PATH` | no | Path to the SQLite file (container default: `/data/brickfolio.db`) |
-| `BL_CONSUMER_KEY` / `BL_CONSUMER_SECRET` / `BL_TOKEN` / `BL_TOKEN_SECRET` | no | BrickLink Store API for prices & set inventories ([request a key](https://www.bricklink.com/v2/api/register_consumer.page)) |
+| `BL_CONSUMER_KEY` / `BL_CONSUMER_SECRET` / `BL_TOKEN` / `BL_TOKEN_SECRET` | no | Your own BrickLink access for prices of every theme and set inventories ([request a key](https://www.bricklink.com/v2/api/register_consumer.page)). Without it, prices come from the Nupplo price service |
 | `BACKUP_KEEP` | no | Keep this many automatic daily backups (default 14, 0 = off) |
 | `REBRICKABLE_KEY` | no | Rebrickable API for search for sets, parts and new figures ([create a key](https://rebrickable.com/api/)) |
-| `PREISQUELLE` | no | `hub` = prices from the Nupplo price service without your own key, `bricklink` = own access (default). Starting value; the choice under More → Prices takes precedence |
+| `CONNECT_VERMITTLER` | no | Your own relay for Nupplo Connect instead of `connect.nupplo.com`, e.g. `wss://connect.example.org` |
 | `GITHUB_REPO` | no | Target repository for issues from the error report (default `Melle79/nupplo`) |
 | `BRICKFOLIO_NAME` | no | Display name in logo/title (empty by default); also settable in-app |
 

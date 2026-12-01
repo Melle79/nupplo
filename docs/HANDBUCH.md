@@ -43,15 +43,17 @@ werden automatisch geholt und fortlaufend aufgezeichnet – daraus entstehen
 Preisverläufe pro Artikel und die Wertentwicklung der Gesamtsammlung.
 
 **Deine Daten bleiben bei dir.** Alles läuft in einem einzigen
-Docker-Container auf deinem eigenen Server (FastAPI + SQLite). Es gibt keinen
-Nupplo-Dienst dazwischen, bei dem du dich anmelden müsstest, und deine
-Sammlung liegt nirgendwo sonst. Mehrere Familienmitglieder teilen sich eine
-Datenbank, jeder mit eigenem Login.
+Docker-Container auf deinem eigenen Server (FastAPI + SQLite). Es gibt kein
+Nupplo-Konto, bei dem du dich anmelden müsstest, und deine Sammlung liegt
+nirgendwo sonst. Mehrere Familienmitglieder teilen sich eine Datenbank,
+jeder mit eigenem Login.
 
 Nach außen fragt die App nur dort, wo sie muss: beim Scannen (Brickognize),
-bei der Namenssuche (Rebrickable) und für Preise und Set-Inhalte
-(BrickLink). Für die beiden letzten brauchst du eigene kostenlose Zugänge –
-siehe 2.4. Ohne sie läuft alles andere weiter. Erscheinung, EOL und UVP kommen
+bei der Namenssuche (Rebrickable) und für Preise und Set-Inhalte. Preise für
+Star Wars und Herr der Ringe liefert der Nupplo-Preisdienst ohne eigenes
+Konto; für alle anderen Themen und für Set-Inhalte trägst du einen eigenen
+kostenlosen BrickLink-Zugang ein – siehe 2.4. Ohne ihn läuft alles andere
+weiter. Erscheinung, EOL und UVP kommen
 mit dem Katalog; der Steckbrief fragt dafür niemanden. Zwei Schalter unter
 **Mehr → Angebotspreise**, beide voreingestellt aus, ändern das: Mit
 **Angebotspreise von Brickmerge zeigen** holt der Server beim Öffnen eines
@@ -231,6 +233,12 @@ ist. Unter **Mehr → 💶 Preise** (nur für Admins sichtbar):
   wählbar von 1 bis 720. Die Felder stehen auf derselben Karte unter
   **„🔑 Eigener BrickLink-Zugang“** zum Aufklappen.
 
+**Derselbe Schlüssel auf mehreren Geräten (seit 3.9.39).** Tragen die Apps
+denselben BrickLink-Schlüssel ein wie die SE, rechnen sie ihre Abrufe beim
+Abgleich zusammen und hören gemeinsam vor BrickLinks Tagesgrenze auf. Die
+SE erkennt den gemeinsamen Schlüssel an einem Abdruck, der Schlüssel selbst
+geht dabei nicht über die Leitung. Gespeichert werden nur Zahlen je Tag.
+
 **Preise verschwinden nicht (seit 3.9.31).** Figuren- und Setpreise aus
 dem Preisdienst bleiben mit ihrem letzten Preisstand erhalten, bis der
 Preisdienst sie erneuert; ab 48 Stunden steht „Stand <Datum>“ dabei. In der Sammlung
@@ -310,7 +318,18 @@ angezeigt; ein leeres Feld beim Speichern lässt den vorhandenen Wert
 unverändert. Alternativ können alle Schlüssel als Umgebungsvariablen
 gesetzt werden (siehe README), die App-Einstellungen haben Vorrang.
 
-### 2.5 Als App aufs Handy (PWA)
+### 2.5 Die Apps und die PWA
+
+**Nupplo als App.** Für iPhone, iPad und Mac gibt es Nupplo im
+[App Store](https://apps.apple.com/de/app/nupplo/id6838246100), für
+Windows 10 und 11 als [Download auf nupplo.com](https://nupplo.com/download/Nupplo-Setup.exe).
+Android ist im geschlossenen Test; wer mitmachen will, tritt der
+[Google-Gruppe](https://groups.google.com/g/nupplo-android-test) bei. Die
+Apps funktionieren auch ohne SE. Mit SE gleichen sie sich mit ihr ab
+(11.1a) und erreichen sie unterwegs über Nupplo Connect (2.7).
+
+**Ohne App** lässt sich Nupplo SE aus dem Browser auf den Startbildschirm
+legen:
 
 Läuft Nupplo auf einem Handy noch im Browser, steht auf der Scan-Seite
 oben die Karte **„📲 Auf den Startbildschirm"**. Was sie anbietet, hängt vom
@@ -503,11 +522,7 @@ es sich über diese Adresse auch aufs Handy legen (siehe 2.5).
 *Public Hostnames* anlegen, die auf die jeweiligen Container-Ports zeigen –
 ein einziger `cloudflared`-Container reicht dafür aus.
 
-#### Ohne Tunnel und ohne Domain: Zugriff ohne Portfreigabe (ab 3.1)
-
-> **Im Aufbau.** Der Vermittler `connect.nupplo.com` nimmt vorerst nur
-> freigeschaltete Instanzen an. Die Instanz-ID steht in der Karte, sobald
-> der Zugriff eingeschaltet ist.
+#### Ohne Tunnel und ohne Domain: Nupplo Connect (ab 3.1)
 
 Für alle, die keinen Cloudflare-Tunnel einrichten wollen: Nupplo SE baut
 **von sich aus** eine Verbindung zu einem Vermittler auf und hält sie offen –
@@ -542,11 +557,15 @@ immer, mit Benutzername und Passwort (und zweitem Faktor, falls an).
   Weg führt nicht durch Access.
 - **Entkoppeln wirkt sofort:** In der Geräteliste *Entkoppeln* – eine gerade
   offene Verbindung des Geräts endet damit auch.
+- **Kurze Aussetzer überstehen die Geräte (seit 3.9.34).** Reißt die
+  Leitung zum Vermittler kurz ab, verbindet die Instanz neu, und gekoppelte
+  Geräte arbeiten weiter, statt herauszufliegen.
 - Der Schlüssel der Instanz liegt als `connect.key` neben dem Geheimnis im
   Datenordner, **nicht** in der Datenbank – Sicherungen tragen ihn also nicht
   mit sich herum.
 
-Wer einen **eigenen Vermittler** betreibt, trägt dessen Adresse in der
+`connect.nupplo.com` ist für alle offen und kostet nichts. Wer einen
+**eigenen Vermittler** betreibt, trägt dessen Adresse in der
 Umgebungsvariable `CONNECT_VERMITTLER` ein (z. B. `wss://connect.example.org`).
 Das Protokoll steht in `docs/CONNECT.md`.
 
@@ -2280,11 +2299,11 @@ Empfehlung trotzdem: vor größeren Aktionen zusätzlich eine JSON-Sicherung
 ziehen – und wer ein NAS-Backup (z. B. Hyper Backup) betreibt, nimmt den
 Ordner `data/` mit auf, damit auch ein Hardware-Ausfall abgedeckt ist.
 
-### 11.1a Abgleich für externen Zugriff
+### 11.1a Abgleich mit den Apps
 
-Externer Zugriff mit eigener Datenbank, der also auch ohne Netz
-funktioniert, gleicht sich über die Schnittstelle `/api/sync/…` mit der
-Instanz ab. Angemeldet wird wie in der Web-App, mit Benutzername und
+Die Apps (2.5) haben eine eigene Datenbank und funktionieren deshalb auch
+ohne Netz. Mit der Instanz gleichen sie sich über die Schnittstelle
+`/api/sync/…` ab. Angemeldet wird wie in der Web-App, mit Benutzername und
 Passwort, bei Bedarf mit zweitem Faktor und dem Dienst-Token für
 Cloudflare Access (Kapitel 2). Abgeglichen werden Sammlung, Kaufbuch,
 Wunschliste, Einkaufslisten und Preisverlauf.
@@ -2297,14 +2316,33 @@ Wunschliste, Einkaufslisten und Preisverlauf.
   nur Sammlerprofis. Einkaufslisten ändern nur Profis, Standard-Konten
   verbuchen Artikel.
 - **Nach dem Zurückspielen** einer Sicherung oder eines Tagesstands beginnen
-  externe Zugriffe von vorn und holen den Stand der Instanz. Was dort noch
+  die Apps von vorn und holen den Stand der Instanz. Was dort noch
   nicht abgeglichen war, geht dabei verloren. Deshalb vorher einmal
   abgleichen.
-- **Katalog:** Über `/api/sync/katalog` bekommt ein externer Zugriff auch
+- **Katalog:** Über `/api/sync/katalog` bekommt eine App auch
   den Katalog der Instanz – mit den Namen, die die Instanz über ihren
   BrickLink-Zugang nachgetragen hat, aber ohne die Schlüssel. So lässt sich
   auch nachschlagen, wenn die Instanz nicht erreichbar ist. Geholt wird nur,
   was sich geändert hat.
+
+### 11.1b Ohne SE: Abgleich über einen eigenen Cloud-Ordner
+
+Wer keine SE betreibt, kann die Apps trotzdem miteinander abgleichen: über
+einen Ordner in der eigenen Cloud, etwa Google Drive oder iCloud Drive.
+iPhone, iPad und Mac gleichen sich ohnehin über iCloud ab; der Ordner
+bringt Windows dazu. Ein Gerät legt den Ordner an, die anderen treten ihm
+bei.
+
+- Die Sammlung liegt dort **verschlüsselt**. Der Cloud-Anbieter kann sie
+  nicht lesen, und bei Nupplo liegt nichts.
+- Jedes Gerät schreibt nur in seinen eigenen Unterordner. So entstehen keine
+  Konfliktkopien, auch wenn die Cloud Dateien in beliebiger Reihenfolge
+  abgleicht.
+- Derselbe Ordner kann auch zwei Personen gehören, als gemeinsame Sammlung
+  ohne SE. Benutzer und Rollen gibt es dann nicht.
+
+Die SE selbst nutzt diesen Weg nicht. Das Format steht in
+[`docs/ORDNER-ABGLEICH.md`](ORDNER-ABGLEICH.md).
 
 ### 11.2 Updates einspielen
 

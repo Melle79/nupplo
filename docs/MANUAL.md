@@ -43,14 +43,16 @@ fetched automatically and recorded continuously – from that come price
 histories per item and the value trend of the whole collection.
 
 **Your data stays with you.** Everything runs in a single Docker container on
-your own server (FastAPI + SQLite). There is no Nupplo service in between
-that you would have to sign up for, and your collection lives nowhere else.
+your own server (FastAPI + SQLite). There is no Nupplo account you would
+have to sign up for, and your collection lives nowhere else.
 Several family members share one database, each with their own login.
 
 The app only reaches outside where it has to: for scanning (Brickognize), for
-search by name (Rebrickable) and for prices and set contents (BrickLink). The
-latter two need your own free access – see 2.4. Without them everything else
-keeps working. Release, retirement and RRP come with the catalogue;
+search by name (Rebrickable) and for prices and set contents. Prices for
+Star Wars and The Lord of the Rings come from the Nupplo price service
+without an account of your own; for every other theme and for set contents
+you enter your own free BrickLink access – see 2.4. Without it everything
+else keeps working. Release, retirement and RRP come with the catalogue;
 the fact sheet asks nobody for them. Two switches under **More → Asking
 prices**, both off by default, change that: with **Show asking prices from
 Brickmerge** the server fetches a set's Brickmerge page for the price when
@@ -223,12 +225,18 @@ one applies depends only on whether your own BrickLink key is entered. Under
   to 720. The fields sit on the same card under
   **"🔑 Own BrickLink access"**, which opens up.
 
-**Price-service prices never older than 26 hours.** BrickLink's API terms do
-not allow showing old prices, so central prices have a fixed limit of 26
-hours. Anything older disappears from the collection, lists and value, and
-"See price on BrickLink" shows instead. The collection value counts only the
-prices there are and says how many have none. The price history only appears
-next to a current price. With your own key, your chosen interval applies.
+**Prices do not disappear (since 3.9.31).** Minifigure and set prices from
+the price service keep their last price until the price service renews them;
+after 48 hours "As of <date>" appears next to them. In the collection the
+date sits next to the average; the collection value keeps counting that last
+known set price. The price history only appears next to a current price.
+With your own key, your chosen interval applies.
+
+**The same key on several devices (since 3.9.39).** If the apps use the same
+BrickLink key as the SE, they add up their requests when they sync and stop
+together before BrickLink's daily limit. The SE recognises the shared key by
+a fingerprint; the key itself never goes over the wire. Only numbers per day
+are stored.
 
 Region and currency follow below (chapter 13.1).
 
@@ -299,7 +307,18 @@ empty when saving keeps the existing value. Alternatively all keys can be set
 as environment variables (see README); the settings in the app take
 precedence.
 
-### 2.5 Onto your phone as an app (PWA)
+### 2.5 The apps and the PWA
+
+**Nupplo as an app.** For iPhone, iPad and Mac, Nupplo is on the
+[App Store](https://apps.apple.com/us/app/nupplo/id6838246100); for
+Windows 10 and 11 there is a [download on nupplo.com](https://nupplo.com/download/Nupplo-Setup.exe).
+Android is in closed testing; to take part, join the
+[Google group](https://groups.google.com/g/nupplo-android-test). The apps
+also work without an SE. With an SE they sync with it (11.1a) and reach it
+on the go through Nupplo Connect (2.7).
+
+**Without an app** you can put Nupplo SE on your home screen from the
+browser:
 
 If Nupplo is still running in the browser on a phone, the scan page shows
 the card **"📲 Add to the home screen"** at the top. What it offers depends on
@@ -480,6 +499,45 @@ that address it can also be put on your phone as a PWA (see 2.5).
 **Several instances** (e.g. one per family member): simply create several
 *public hostnames* pointing at the respective container ports – a single
 `cloudflared` container is enough for that.
+
+#### No tunnel, no domain: Nupplo Connect (since 3.1)
+
+For anyone who does not want to set up a Cloudflare tunnel: Nupplo SE opens
+a connection to a relay **by itself** and keeps it open – like a browser
+with a page open. Your devices connect there too, and the relay passes
+everything through. Nothing is opened on the router, and you need no domain
+and no second container.
+
+**Turning it on (admin):** *More → Outward → 📡 Access without port forwarding*. Below it
+you can see whether the connection to the relay is up – and if not, why.
+
+**Pairing a device (each person for themselves):** profile (top right) →
+*Pair devices* → *Pair device*. A QR code with a one-time code appears: it is
+valid for **ten minutes and exactly once**. The device scans it and then
+shows up in the list below. You still sign in on the device as usual, with
+username and password (and a second factor if it is on).
+
+**Why this is safe:**
+
+- **End-to-end encrypted** (the Noise protocol, as in WireGuard). The relay
+  only sees *that* and *how much* is transferred – not what.
+- **Only paired devices get through.** A stranger's device does not even
+  reach the login page. With port forwarding, the login is open to the whole
+  internet.
+- **Only with a second factor (admin, recommended):** tick *Only with a second factor*
+  below the switch – then only people who have set up two-factor login in
+  their profile get in this way.
+- **Unpairing takes effect at once:** *Unpair* in the device list also ends
+  an open connection of that device.
+- **Short drop-outs are survived (since 3.9.34).** If the line to the relay
+  drops briefly, the instance reconnects and paired devices carry on instead
+  of being thrown out.
+- The instance's key lives as `connect.key` next to the secret in the data
+  folder, **not** in the database – so backups do not carry it around.
+
+`connect.nupplo.com` is open to everyone and free. If you run **your own
+relay**, set its address in the environment variable `CONNECT_VERMITTLER`
+(e.g. `wss://connect.example.org`). The protocol is in `docs/CONNECT.md`.
 
 ### 2.8 How the app is secured – and what it is not built for
 
@@ -1609,10 +1667,10 @@ Still a recommendation: pull an extra JSON backup before bigger operations –
 and anyone running a NAS backup (Hyper Backup, for instance) should include the
 `data/` folder, so a hardware failure is covered too.
 
-### 11.1a Sync for external access
+### 11.1a Syncing with the apps
 
-External access with its own database, which therefore also works offline,
-syncs with the instance through the `/api/sync/…` interface. It signs in as
+The apps (2.5) have their own database and therefore also work offline.
+They sync with the instance through the `/api/sync/…` interface. They sign in as
 in the web app, with username and password, and if needed with a second
 factor and the Cloudflare Access service token (chapter 2). Collection,
 purchase ledger, wishlist, shopping lists and price history are synced.
@@ -1624,13 +1682,30 @@ purchase ledger, wishlist, shopping lists and price history are synced.
 - **Permissions:** as in the web app. Only collector pros see and send
   purchase prices and the ledger. Only pros change shopping lists, standard
   accounts book items in.
-- **After restoring** a backup or a daily snapshot, external access starts
+- **After restoring** a backup or a daily snapshot, the apps start
   over and fetches the instance's state. Anything not yet synced there is
   lost, so sync once beforehand.
-- **Catalogue:** through `/api/sync/katalog` external access also gets the
+- **Catalogue:** through `/api/sync/katalog` an app also gets the
   instance's catalogue – with the names the instance filled in through its
   BrickLink access, but without the keys. That way it can look things up
   even when the instance is unreachable. Only changes are fetched.
+
+### 11.1b Without an SE: syncing through your own cloud folder
+
+If you do not run an SE, the apps can still sync with each other: through a
+folder in your own cloud, such as Google Drive or iCloud Drive. iPhone, iPad
+and Mac sync through iCloud anyway; the folder brings Windows in. One device
+creates the folder, the others join it.
+
+- The collection is stored there **encrypted**. The cloud provider cannot
+  read it, and nothing is stored with Nupplo.
+- Each device only writes to its own subfolder. That way there are no
+  conflict copies, even when the cloud syncs files in any order.
+- The same folder can also belong to two people, as a shared collection
+  without an SE. There are no users or roles then.
+
+The SE itself does not use this route. The format is described in
+[`docs/ORDNER-ABGLEICH.md`](ORDNER-ABGLEICH.md).
 
 ### 11.2 Applying updates
 

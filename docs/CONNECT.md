@@ -34,6 +34,16 @@ Version: **v1** (Pfadpräfix `/v1/`, Kontext `nupplo-connect-v1`).
   `nachweis-schon-benutzt`, `nicht-freigeschaltet`.
 - Eine neue Anmeldung derselben Instanz löst die alte ab (Schließcode 4000);
   deren Geräte bekommen `FEHLER instanz-neu-verbunden`.
+- **Mit `&weiter=1`** (seit 3.9.34) führt die Instanz ihre Kanäle über einen
+  Abriss hinweg weiter. Reißt die Leitung ab, wartet der Vermittler dann
+  **20 s**, bevor er die Geräte trennt; meldet sich die Instanz in dieser Zeit
+  wieder an, laufen dieselben Kanäle weiter, ohne Schließcode 4000. Die
+  Instanz hebt in der Zwischenzeit auf, was an die Geräte gehen soll
+  (höchstens 8 MiB, sonst schließt sie alle Kanäle), und schickt es nach dem
+  Wiederverbinden in der alten Reihenfolge nach. Anlass: Cloudflare kappt die
+  Leitung ab und zu ohne Abschied, und dabei flog jedes Gerät heraus.
+- `nicht-freigeschaltet` kommt nur von einem Vermittler mit Freischaltliste.
+  `connect.nupplo.com` nimmt seit dem 28.11.2026 jede Instanz an.
 
 ## 2. Rahmen (liest der Vermittler)
 
@@ -125,6 +135,8 @@ nupplo-connect://v1?i=<Instanz-ID>&k=<X25519 der Instanz, base64url>
                    &c=<Einmalcode>&l=<Heimnetz-Adresse(n)>&r=<Vermittler>
 ```
 
-## 5. Noch offen
+## 5. Betrieb
 
-- Schritt 5: Abo statt Freischaltliste.
+`connect.nupplo.com` ist für alle offen und kostet nichts. Sperren aus dem
+Tausch-Netzwerk gelten auch hier. Wer lieber einen eigenen Vermittler
+betreibt, trägt dessen Adresse in `CONNECT_VERMITTLER` ein.
