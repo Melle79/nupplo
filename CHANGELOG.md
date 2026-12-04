@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.11.1 – Dezember 2026
+
+### Geändert
+- **Die JSON-Sicherung ist vollständiger und enthält keine Geheimnisse
+  mehr.** Neu dabei: Tauschverlauf samt Nachrichten, die gemerkten Schlüssel
+  der Tauschpartner, die Einstellungen je Benutzer, selbst gelernte
+  Schachtel-Codes und Suchbegriffe. Nicht mehr dabei: eigener BrickLink- und
+  Rebrickable-Schlüssel, Google-Anmeldung, Zugänge zu Tausch-Netzwerk und
+  Abgleich. Beim Einspielen behält die Instanz ihre eigenen; eine ältere
+  Sicherung mit Schlüsseln füllt nur auf, was fehlt. Für einen Umzug samt
+  Zugängen gilt die Tagessicherung oder `data/brickfolio.db`.
+- **Keine alten Bibliotheken mehr in selbst gebauten Instanzen.** `update.sh`
+  holt beim Bauen das Python-Grundbild neu (`build --pull`), und
+  requirements.txt verlangt Pillow ≥ 13.0, oauthlib ≥ 4.0.1 und certifi ≥
+  2026.10.18. Bisher nahm Docker den pip-Schritt aus dem Zwischenspeicher, und
+  selbst gebaute Instanzen liefen mit Pillow 12.3 und bekannten Lücken. Das
+  fertige Image auf ghcr.io war nicht betroffen.
+
 ## 3.11.0 – Dezember 2026
 
 ### Neu

@@ -2281,16 +2281,19 @@ nicht; die BrickLink-Farbnummer landet in der Notiz.
 ### 11.1 Sicherung (Admin)
 
 **Mehr → Sicherung → 💾 herunterladen** erzeugt eine JSON-Datei mit
-*allem*: Benutzer (inkl. Passwort-Hashes), Sammlung, Wunschliste,
-Einkaufslisten, Preisverläufe, Set-Zuordnungen und Einstellungen.
+Benutzern (inkl. Passwort-Hashes), Sammlung, Wunschliste, Listen,
+Preisverläufen, Set-Zuordnungen und Einstellungen. Seit 3.11.1 kommen der
+Tauschverlauf mit den Nachrichten, die gemerkten Schlüssel der
+Tauschpartner, die Einstellungen je Benutzer und was die Instanz selbst
+gelernt hat (Schachtel-Codes, Suchbegriffe) dazu.
 
-> ⚠️ **Die Datei ist so vertraulich wie die Datenbank selbst.** Unter
-> „Einstellungen" stehen die **API-Schlüssel im Klartext** – BrickLink
-> (Consumer Key, Secret, Token, Token Secret) und Rebrickable. In der
-> Oberfläche zeigt die App sie nur maskiert (`…41c7`), in der Sicherung
-> stehen sie vollständig; anders ließe sich eine Instanz nicht
-> wiederherstellen. Leg die Datei also nicht in eine geteilte Cloud und
-> häng sie nicht an einen Fehlerbericht.
+**Schlüssel und Zugänge stehen nicht darin** (seit 3.11.1): der eigene
+BrickLink- und Rebrickable-Schlüssel, die Google-Anmeldung, der Zugang zum
+Tausch-Netzwerk und zum Abgleich. Beim Einspielen bleiben die der Instanz
+stehen. **Für einen Umzug samt Zugängen** nimm stattdessen eine
+Tagessicherung (unten) oder kopiere `data/brickfolio.db`. Die Datei enthält
+trotzdem Passwort-Hashes und deine ganze Sammlung: Leg sie nicht in eine
+geteilte Cloud und häng sie nicht an einen Fehlerbericht.
 **📥 einspielen** stellt diesen Stand komplett wieder her – nach
 Sicherheitsabfrage mit Datum; **alle aktuellen Daten werden ersetzt**.
 Sicherungen ohne Admin-Benutzer werden abgelehnt (Aussperr-Schutz).

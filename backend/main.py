@@ -5373,7 +5373,14 @@ def _xml_name(conn, nummer: str, typ: str) -> str:
 BACKUP_TABLES = ["users", "collection", "purchases", "wanted",
                  "shopping_lists", "shopping_items", "price_history",
                  "set_contents", "set_meta", "fig_sets", "fig_parts",
-                 "item_photos", "settings"]
+                 "item_photos", "settings",
+                 # Seit 3.11.1 (Sven 02.12.2026): Tauschverlauf – der Hub
+                 # löscht Nachrichten nach der Zustellung, lesbar sind sie nur
+                 # hier –, die gemerkten Schlüssel der Tauschpartner, die
+                 # Einstellungen je Benutzer und was die Instanz selbst gelernt
+                 # hat (Schachtel-Codes, Suchbegriffe).
+                 "trades", "trade_messages", "hub_keys",
+                 "benutzer_einstellungen", "cmf_gelernt", "suchbegriffe"]
 
 
 class OwnerNameBody(BaseModel):
@@ -5563,6 +5570,14 @@ def download_backup(images: int = 0, user: dict = Depends(admin_user)):
         for t in BACKUP_TABLES:
             rows = conn.execute(f"SELECT * FROM {t}").fetchall()
             dump["tables"][t] = [dict(r) for r in rows]
+        # Keine Geheimnisse in der Datei (Sven 02.12.2026): Eigener
+        # BrickLink-Schlüssel, Google-Anmeldung, Zugang zum Tausch-Netzwerk
+        # und Ähnliches stehen sonst im Klartext in einer Datei, die man
+        # herunterlädt und irgendwo ablegt. Beim Einspielen bleiben die
+        # Geheimnisse der Instanz stehen (`_sicherung_einspielen`).
+        dump["tables"]["settings"] = [
+            z for z in dump["tables"]["settings"]
+            if z.get("name") not in integrations.GEHEIME_SETTINGS]
     if images:
         dateien = _uploads_liste()
         gesamt = sum(f["bytes"] for f in dateien)
@@ -5621,14 +5636,24 @@ def _sicherung_einspielen(body: "RestoreBody") -> dict:
             if rows is None:
                 continue
             cols = {r[1] for r in conn.execute(f"PRAGMA table_info({t})")}
-            conn.execute(f"DELETE FROM {t}")
+            geheim = tuple(integrations.GEHEIME_SETTINGS)
+            if t == "settings":
+                # Die Geheimnisse der Instanz bleiben, auch wenn die Sicherung
+                # keine enthält. Eine alte Sicherung mit Geheimnissen füllt nur
+                # auf, was hier fehlt – etwa nach einem Umzug.
+                conn.execute("DELETE FROM settings WHERE name NOT IN (%s)"
+                             % ",".join("?" * len(geheim)), geheim)
+            else:
+                conn.execute(f"DELETE FROM {t}")
             n = 0
             for row in rows:
                 keys = [k for k in row if k in cols]
                 if not keys:
                     continue
+                befehl = ("INSERT OR IGNORE" if t == "settings"
+                          and row.get("name") in geheim else "INSERT")
                 conn.execute(
-                    f"INSERT INTO {t} ({', '.join(keys)}) "
+                    f"{befehl} INTO {t} ({', '.join(keys)}) "
                     f"VALUES ({', '.join(['?'] * len(keys))})",
                     [row[k] for k in keys])
                 n += 1

@@ -61,7 +61,13 @@ else
   echo "Hole aktuellen Stand von GitHub …"
   curl -sL https://github.com/Melle79/nupplo/archive/refs/heads/main.tar.gz | tar xz --strip-components=1
   echo "Baue und starte den Container …"
-  docker compose up -d --build
+  # `--pull` holt auch das Python-Grundbild neu. Ohne das nahm Docker die
+  # Bibliotheken aus dem Zwischenspeicher, solange sich requirements.txt
+  # nicht änderte: Auf der NAS liefen am 03.12.2026 Instanzen mit Pillow
+  # 12.3 und 42 bekannten Lücken, obwohl 13.0 längst da war. Ein neues
+  # Grundbild macht den pip-Schritt neu.
+  docker compose build --pull
+  docker compose up -d
 fi
 
 echo "Fertig – Nupplo ist auf dem neuesten Stand. 🧱"

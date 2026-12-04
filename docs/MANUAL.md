@@ -1652,16 +1652,20 @@ the note.
 
 ### 11.1 Backup (admin)
 
-**More → Backup → 💾 download** produces a JSON file with *everything*: users
-(including password hashes), collection, wishlist, shopping lists, price
-histories, set links and settings.
+**More → Backup → 💾 download** produces a JSON file with users (including
+password hashes), collection, wishlist, lists, price histories, set links and
+settings. Since 3.11.1 it also holds the trade history with its messages, the
+remembered keys of trading partners, the per-user settings and what the
+instance has learned itself (box codes, search terms).
 
-> ⚠️ **The file is as confidential as the database itself.** Under
-> "settings" the **API keys sit in plain text** – BrickLink (consumer key,
-> secret, token, token secret) and Rebrickable. The interface only ever
-> shows them masked (`…41c7`); the backup holds them in full, because an
-> instance could not be restored otherwise. So do not drop the file into a
-> shared cloud folder, and do not attach it to an error report. **📥 restore** brings that state back
+**Keys and logins are not in it** (since 3.11.1): your own BrickLink and
+Rebrickable keys, the Google login, and the access to the trading network
+and to syncing. When restoring, the instance keeps its own. **To move servers
+with your logins**, use a daily backup (below) or copy `data/brickfolio.db`.
+The file still holds password hashes and your whole collection, so do not
+drop it into a shared cloud folder or attach it to an error report.
+
+**📥 restore** brings that state back
 completely – after a confirmation showing its date; **all current data is
 replaced**. Backups without an admin user are rejected (lock-out protection).
 
