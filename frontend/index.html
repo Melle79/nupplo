@@ -950,6 +950,10 @@
             <code id="trade-fp-theirs"></code></p>
         </details>
         <div id="trade-msgs" class="trade-msgs"></div>
+        <label class="wahl-kasten" id="trade-ueb-auto-zeile" hidden>
+          <input type="checkbox" id="trade-ueb-auto">
+          <span><b>Immer automatisch übersetzen</b></span>
+        </label>
         <div class="trade-schritte" id="trade-schritte" hidden></div>
         <div class="detail-row" id="trade-take-row" hidden>
           <button class="mini-btn add" id="trade-take">📥 In die Sammlung übernehmen</button>
@@ -1557,6 +1561,22 @@
           <span id="hub-admin-badge" hidden>· 👑 Hub-Admin</span></p>
         <p class="search-hint">Einladungen und Angebote findest du im
           <b>Tausch</b>-Tab, Mitglieder in der Admin-Konsole.</p>
+        <div id="hub-ueb-box" hidden>
+          <label class="wahl-kasten">
+            <input type="checkbox" id="hub-ueb-an">
+            <span>🌐 <b>Tauschnachrichten übersetzen.</b> Kommt eine Nachricht
+              in einer anderen Sprache, steht darunter „Übersetzen“. Das
+              rechnet diese Instanz selbst, der Text geht nirgendwohin. Jede
+              Sprache wird einmal geladen, vorher fragt Nupplo mit Größe
+              nach.</span>
+          </label>
+          <label class="wahl-kasten" id="hub-ueb-auto-zeile" hidden>
+            <input type="checkbox" id="hub-ueb-auto">
+            <span><b>Immer automatisch übersetzen.</b> Nachrichten in schon
+              geladenen Sprachen erscheinen gleich übersetzt; das Original
+              ist einen Tipp entfernt.</span>
+          </label>
+        </div>
         <div class="detail-row btn-grid">
           <button class="mini-btn danger" id="hub-disconnect">Aus dem Netzwerk abmelden</button>
         </div>

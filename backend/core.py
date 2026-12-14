@@ -42,7 +42,7 @@ SECRET_KEY = _load_secret()
 
 # ---------------------------------------------------------------- Passwörter
 
-APP_VERSION = "3.11.1"
+APP_VERSION = "3.12.0"
 
 
 def hash_password(password: str) -> str:
@@ -489,6 +489,18 @@ def init_db():
             );
             CREATE INDEX IF NOT EXISTS idx_tmsg
                 ON trade_messages(trade_id, created_at);
+            -- Maschinelle Übersetzungen eingehender Tauschnachrichten
+            -- (3.12.0). Nur ein Zwischenspeicher: Sie lassen sich jederzeit
+            -- neu erzeugen und gehen deshalb weder in die Sicherung noch in
+            -- den Abgleich. Meldungen tragen immer das Original.
+            CREATE TABLE IF NOT EXISTS tausch_uebersetzungen (
+                msg_id     INTEGER NOT NULL,      -- trade_messages.id
+                nach       TEXT NOT NULL,         -- Zielsprache (de/en)
+                von        TEXT NOT NULL,         -- erkannte Sprache
+                text       TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (msg_id, nach)
+            );
             CREATE TABLE IF NOT EXISTS fig_sets (
                 fig_no TEXT PRIMARY KEY,
                 data TEXT NOT NULL,

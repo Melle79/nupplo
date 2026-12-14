@@ -955,6 +955,12 @@ span.mf-stern.an {
 .trade-msg .when {
   display: block; margin-top: 3px; font-size: 11px; color: var(--muted);
 }
+/* „Maschinell übersetzt · Original zeigen“ – klein unter der Blase, damit
+   klar bleibt, dass nicht das Gegenüber so geschrieben hat. */
+.trade-msg .ueb-zeile {
+  display: block; margin-top: 2px; font-size: 11px; color: var(--muted);
+}
+.trade-msg .ueb-zeile .link-btn { margin: 0; font-weight: 700; }
 .trade-row-item { cursor: pointer; }
 .mini-btn.danger { color: var(--red); border-color: var(--red); }
 

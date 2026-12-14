@@ -11757,6 +11757,11 @@ async function livescanErkennen(blob, automatisch) {
   const datei = new File([blob], "live-scanner.png", { type: "image/png" });
   const form = new FormData();
   form.append("file", await verkleinern(datei), "scan.jpg");
+  // „Nur Figuren“ fragt seit 3.12.0 gleich Brickognizes Figurensuche
+  // (/predict/figs/) statt hinterher zu filtern: Unter allem gesucht,
+  // drängten sich Teile vor die Figur, und nach dem Filtern blieb oft
+  // nichts übrig. Ab Werk an – im Stream ist es fast immer eine Figur.
+  if (livescanSchalter(LIVESCAN_NURFIGUREN_KEY, true)) form.append("nur_figuren", "1");
   let daten;
   $("scan-status").hidden = false;
   try { daten = await api("/scan", { method: "POST", body: form }); }
@@ -11764,7 +11769,7 @@ async function livescanErkennen(blob, automatisch) {
   finally { $("scan-status").hidden = true; }
   const alle = daten.items || [];
   let items = alle;
-  if (livescanSchalter(LIVESCAN_NURFIGUREN_KEY, false)) {
+  if (livescanSchalter(LIVESCAN_NURFIGUREN_KEY, true)) {
     items = alle.filter((it) => (it.item_type || "minifig") === "minifig");
     if (!items.length && alle.length) {
       toast(tr("🧍 Nur Figuren: {n} Vorschläge waren keine Figur.", { n: alle.length }));
@@ -11958,7 +11963,7 @@ function livescanVerdrahten() {
         body: { an, stufe: $("livescan-stufe").value } }));
     } catch (e) { toast(e.message); }
   });
-  for (const [id, key, vorgabe] of [["livescan-nurfiguren", LIVESCAN_NURFIGUREN_KEY, false],
+  for (const [id, key, vorgabe] of [["livescan-nurfiguren", LIVESCAN_NURFIGUREN_KEY, true],
     ["livescan-ton", LIVESCAN_TON_KEY, true]]) {
     $(id).checked = livescanSchalter(key, vorgabe);
     $(id).addEventListener("change", () => {

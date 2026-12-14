@@ -2,8 +2,13 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-COPY requirements.txt .
+COPY requirements.txt requirements-uebersetzung.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
+# Tauschnachrichten übersetzen (3.12.0): Argos ohne seine Abhängigkeiten,
+# sonst kämen stanza und PyTorch mit (über 5 GB). Was wirklich gebraucht
+# wird, steht in requirements-uebersetzung.txt (rund 230 MB).
+RUN pip install --no-cache-dir --no-deps "argostranslate==1.11.*" \
+ && pip install --no-cache-dir -r requirements-uebersetzung.txt
 
 COPY backend/ /app/backend/
 COPY frontend/ /app/frontend/

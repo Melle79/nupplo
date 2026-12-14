@@ -65,7 +65,7 @@ def umgebung(tmp_path, monkeypatch):
     monkeypatch.setattr(cmf.requests, "get", holen)
     monkeypatch.setattr(cmf, "_liste", {"geholt": 0.0, "fehler": ""})
     monkeypatch.setattr(integrations, "recognize",
-                        lambda raw: brickognize.append(1) or {"items": []})
+                        lambda raw, **_: brickognize.append(1) or {"items": []})
     monkeypatch.setattr(hub, "_request",
                         lambda *a, **kw: meldungen.append((a, kw)) or {})
     main._scan_zeiten.clear()

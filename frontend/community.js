@@ -46,6 +46,7 @@ function renderHubStatus(s) {
   if (!on) return;
   $("hub-member-name").textContent = s.display_name || "(unbenannt)";
   $("hub-admin-badge").hidden = !s.is_admin;
+  uebKarte();
 }
 
 function wireHubConnectOnce() {
@@ -697,13 +698,17 @@ function tauschKommt(t) {
 
 async function renderTrade(quiet = false) {
   try {
-    const { trade, messages, report } = await api(`/hub/trades/${openTradeId}`);
+    uebWire();
+    if (!uebStand) await uebStandLaden();
+    const { trade, messages, report } = await api(
+      `/hub/trades/${openTradeId}?lang=${encodeURIComponent(lang)}`);
     // Nur neu zeichnen, wenn sich etwas geändert hat: sonst springt beim
     // automatischen Nachladen die Bildlaufleiste und Getipptes ginge unter.
     const sig = JSON.stringify([trade.status, trade.item_gone, trade.taken_at,
       trade.shipped_at, trade.arrived_at, trade.other_status,
       report && [report.status, report.handled_at, report.messages.length],
-      messages.map((m) => [m.id, m.delivered])]);
+      messages.map((m) => [m.id, m.delivered, m.sprache || "",
+        !!m.uebersetzung, uebOriginal.has(m.id)])]);
     if (quiet && sig === tradeSig) return;
     const box = $("trade-msgs");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
@@ -774,16 +779,206 @@ async function renderTrade(quiet = false) {
       knopf.classList.toggle("danger", farbe === "danger");
     }
   zeigeSicherheitsnummer(trade.other_id);
-    box.innerHTML = messages.map((m) => `
+    box.innerHTML = messages.map((m) => {
+      const ueb = uebZeile(m);
+      return `
       <div class="trade-msg${m.mine ? " mine" : ""}">
-        ${esc(m.body)}
+        ${esc(ueb.text)}${ueb.html}
         <span class="when">${new Date(m.created_at * 1000)
           .toLocaleString(dateLocale())}${m.mine ? (m.delivered ? " · zugestellt ✓"
           : (entfernt ? "" : " · unterwegs …")) : ""}</span>
-      </div>`).join("");
+      </div>`;
+    }).join("");
     if (!quiet || atBottom) box.scrollTop = box.scrollHeight;
+    uebNachZeichnen(messages);
     refreshUnread();
   } catch (e) { if (!quiet) toast(e.message); }
+}
+
+/* ------------------------------------------- Übersetzen (3.12.0, 11.12.2026)
+
+   Nur eingehende Nachrichten, in die Sprache der Oberfläche. Übersetzt die
+   Instanz selbst (Argos); der Text geht nirgendwohin. Die Nachricht bleibt
+   im Original gespeichert – „Melden“ schickt immer das Original. */
+let uebStand = null;               // { verfuegbar, an, auto, laden }
+let uebOriginal = new Map();       // Nachrichten, bei denen das Original gezeigt wird
+let uebVersucht = new Map();       // schon automatisch versucht (nicht endlos neu)
+let uebWired = false;
+let uebLaeuft = false;
+
+async function uebStandLaden() {
+  try { uebStand = await api("/hub/uebersetzung"); } catch (_) { uebStand = null; }
+  return uebStand;
+}
+
+function sprachName(code) {
+  try {
+    return new Intl.DisplayNames([lang], { type: "language" }).of(code) || code;
+  } catch (_) { return code; }
+}
+
+function uebAdmin() { return !!(state.user && state.user.is_admin); }
+
+/* Was in der Blase steht und was darunter: Übersetzung mit Rückweg zum
+   Original, oder der Knopf „Übersetzen“. Ausgeschaltet: nur das Original. */
+function uebZeile(m) {
+  if (m.mine || !m.sprache || !uebStand || !uebStand.an) {
+    return { text: m.body, html: "" };
+  }
+  const zeig = m.uebersetzung && !uebOriginal.has(m.id);
+  let knopf;
+  if (zeig) {
+    knopf = `${esc(tr("Maschinell übersetzt"))} · <button class="link-btn"
+      data-ueb-orig="${m.id}">${esc(tr("Original zeigen"))}</button>`;
+  } else if (m.uebersetzung) {
+    knopf = `<button class="link-btn" data-ueb-zeig="${m.id}">${
+      esc(tr("Übersetzung zeigen"))}</button>`;
+  } else {
+    knopf = `<button class="link-btn" data-ueb="${m.id}">${
+      esc(tr("Übersetzen ({sprache})", { sprache: sprachName(m.sprache) }))}</button>`;
+  }
+  return { text: zeig ? m.uebersetzung : m.body,
+    html: `<span class="ueb-zeile">${knopf}</span>` };
+}
+
+function uebWire() {
+  if (uebWired) return;
+  uebWired = true;
+  $("trade-msgs").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.uebOrig) {
+      uebOriginal.set(Number(b.dataset.uebOrig), 1);
+    } else if (b.dataset.uebZeig) {
+      uebOriginal.delete(Number(b.dataset.uebZeig));
+    } else if (b.dataset.ueb) {
+      uebersetzeNachricht(Number(b.dataset.ueb));
+      return;
+    } else {
+      return;
+    }
+    tradeSig = "";
+    renderTrade(true);
+  });
+  $("trade-ueb-auto").addEventListener("change", async (e) => {
+    try {
+      uebStand = await api("/hub/uebersetzung", { method: "POST",
+        body: { auto: e.target.checked } });
+      $("trade-ueb-auto-zeile").hidden = true;
+      toast(tr("Neue Nachrichten werden jetzt automatisch übersetzt."));
+      tradeSig = "";
+      renderTrade(true);
+    } catch (err) { e.target.checked = false; toast(err.message); }
+  });
+}
+
+/* Eine Nachricht übersetzen. Fehlen Sprachpakete, fragt der Admin-Browser
+   mit Größe nach – ohne Zustimmung lädt die Instanz nichts. `stumm` ist der
+   Automatik-Weg: dort wird nie gefragt und nie geladen. */
+async function uebersetzeNachricht(id, stumm = false) {
+  const tid = openTradeId;
+  let res;
+  try {
+    res = await api(`/hub/trades/${tid}/messages/${id}/uebersetzen`,
+      { method: "POST", body: { nach: lang } });
+  } catch (e) {
+    if (!stumm) toast(e.message);
+    return false;
+  }
+  if (res.fehlt) {
+    if (stumm || !(await uebPaketeLaden(res))) return false;
+    return uebersetzeNachricht(id, stumm);
+  }
+  uebOriginal.delete(id);
+  if (!stumm && uebAdmin() && uebStand && !uebStand.auto) {
+    // Erst der Knopf, danach das Angebot „immer automatisch“ (11.12.2026).
+    $("trade-ueb-auto").checked = false;
+    $("trade-ueb-auto-zeile").hidden = false;
+  }
+  if (tid === openTradeId) { tradeSig = ""; renderTrade(true); }
+  return true;
+}
+
+async function uebPaketeLaden(res) {
+  const name = sprachName(res.von);
+  if (!uebAdmin()) {
+    toast(tr("Für {sprache} fehlt das Sprachpaket. Laden kann es nur ein Admin "
+      + "in den Einstellungen dieser Instanz.", { sprache: name }));
+    return false;
+  }
+  const mb = Math.max(1, Math.round(res.fehlt.reduce((n, f) => n + f.bytes, 0) / 1e6));
+  const ueberEn = res.fehlt.length > 1 || res.fehlt.some((f) => f.nach === "en"
+    && res.nach !== "en");
+  const frage = tr("{sprache} laden? Dafür kommen etwa {mb} MB auf diese "
+    + "Instanz. Danach übersetzt sie ohne Internet.", { sprache: name, mb })
+    + (ueberEn ? "\n\n" + tr("Übersetzt wird über Englisch, deshalb sind es "
+      + "zwei Pakete.") : "");
+  if (!confirm(frage)) return false;
+  try {
+    await api("/hub/uebersetzung/laden", { method: "POST",
+      body: { von: res.von, nach: res.nach } });
+  } catch (e) { toast(e.message); return false; }
+  toast(tr("{sprache} wird geladen …", { sprache: name }));
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const st = await uebStandLaden();
+    if (!st || !st.laden) return false;
+    if (!st.laden.laeuft) {
+      if (st.laden.fehler) {
+        toast(tr("Sprachpaket konnte nicht geladen werden: {fehler}",
+          { fehler: st.laden.fehler }));
+        return false;
+      }
+      return true;
+    }
+  }
+}
+
+/* Nach dem Zeichnen: Automatik für Nachrichten, deren Pakete schon da
+   sind – nacheinander, damit die Instanz nicht mehrere Sätze zugleich
+   rechnet. Und das Angebot „immer automatisch“ im Gespräch zeigen, wenn
+   hier schon übersetzt wurde. */
+function uebNachZeichnen(messages) {
+  const zeile = $("trade-ueb-auto-zeile");
+  if (!uebStand || !uebStand.an) { zeile.hidden = true; return; }
+  if (uebStand.auto || !uebAdmin()) zeile.hidden = true;
+  else if (messages.some((m) => m.uebersetzung)) zeile.hidden = false;
+  if (!uebStand.auto || uebLaeuft) return;
+  const offen = messages.filter((m) => !m.mine && m.sprache && m.bereit
+    && !m.uebersetzung && !uebVersucht.has(m.id));
+  if (!offen.length) return;
+  uebLaeuft = true;
+  (async () => {
+    for (const m of offen) {
+      uebVersucht.set(m.id, 1);
+      await uebersetzeNachricht(m.id, true);
+    }
+    uebLaeuft = false;
+  })();
+}
+
+/* Schalter in den Einstellungen (Tausch-Karte, nur Admins). Ohne Argos im
+   Image bleibt die Zeile ganz weg. */
+async function uebKarte() {
+  const st = await uebStandLaden();
+  $("hub-ueb-box").hidden = !(st && st.verfuegbar);
+  if (!st || !st.verfuegbar) return;
+  $("hub-ueb-an").checked = st.an;
+  $("hub-ueb-auto").checked = st.auto;
+  $("hub-ueb-auto-zeile").hidden = !st.an;
+  if ($("hub-ueb-box").dataset.wired) return;
+  $("hub-ueb-box").dataset.wired = "1";
+  const schalte = async (body) => {
+    try {
+      uebStand = await api("/hub/uebersetzung", { method: "POST", body });
+      $("hub-ueb-an").checked = uebStand.an;
+      $("hub-ueb-auto").checked = uebStand.auto;
+      $("hub-ueb-auto-zeile").hidden = !uebStand.an;
+      tradeSig = "";
+    } catch (e) { toast(e.message); uebKarte(); }
+  };
+  $("hub-ueb-an").addEventListener("change", (e) => schalte({ an: e.target.checked }));
+  $("hub-ueb-auto").addEventListener("change", (e) => schalte({ auto: e.target.checked }));
 }
 
 /* Hat man dieses Gespräch gemeldet? Das steht dauerhaft da – bis 2.90.9

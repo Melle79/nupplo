@@ -35,6 +35,7 @@ import core
 import crypto_box
 import hub
 import integrations
+import uebersetzung
 from main import (AddItemBody, ListItemBody, UpdateItemBody,
                   _duplicate_items, _uploads_dir,
                   _wuensche_geaendert,
@@ -832,7 +833,8 @@ def hub_trades(user: dict = Depends(current_user)):
 
 
 @router.get("/api/hub/trades/{trade_id}")
-def hub_trade_detail(trade_id: str, user: dict = Depends(current_user)):
+def hub_trade_detail(trade_id: str, lang: str = "",
+                     user: dict = Depends(current_user)):
     with core.db() as conn:
         t = conn.execute("SELECT * FROM trades WHERE id = ?",
                          (trade_id,)).fetchone()
@@ -844,8 +846,132 @@ def hub_trade_detail(trade_id: str, user: dict = Depends(current_user)):
         conn.execute("UPDATE trades SET read_at = ?, read_msg_id = (SELECT "
                      "MAX(id) FROM trade_messages WHERE trade_id = ?) "
                      "WHERE id = ?", (int(time.time()), trade_id, trade_id))
-    return {"trade": dict(t), "messages": [dict(m) for m in msgs],
+    nachrichten = [dict(m) for m in msgs]
+    if lang in UI_SPRACHEN:
+        _uebersetzung_anhaengen(nachrichten, lang)
+    return {"trade": dict(t), "messages": nachrichten,
             "report": _meldung_zum_gespraech(trade_id)}
+
+
+# ------------------------------------------- Übersetzen (3.12.0, 11.12.2026)
+#
+# Nur eingehende Nachrichten, nur in die Sprache der Oberfläche. Die
+# Nachricht selbst bleibt unangetastet – Meldungen an die Moderation lesen
+# `trade_messages.body` und tragen damit immer das Original. Wäre es die
+# Übersetzung, würde jemand für einen Fehler der Maschine gemeldet.
+
+UI_SPRACHEN = ("de", "en")
+
+
+def _uebersetzung_anhaengen(nachrichten: list, nach: str) -> None:
+    """Je eingehender Nachricht: erkannte Sprache, ob die Pakete da sind,
+    und eine schon gemerkte Übersetzung. Ausgeschaltet: nichts."""
+    if not (uebersetzung.eingeschaltet() and uebersetzung.verfuegbar()):
+        return
+    gemerkt = uebersetzung.gemerkt(
+        [m["id"] for m in nachrichten if not m["mine"]], nach)
+    for m in nachrichten:
+        if m["mine"]:
+            continue
+        g = gemerkt.get(m["id"])
+        von = g["von"] if g else uebersetzung.erkennen(m["body"])
+        if not von or von == nach:
+            continue
+        m["sprache"] = von
+        m["bereit"] = uebersetzung.bereit(von, nach)
+        if g:
+            m["uebersetzung"] = g["text"]
+
+
+@router.get("/api/hub/uebersetzung")
+def hub_uebersetzung_stand(user: dict = Depends(current_user)):
+    return {"verfuegbar": uebersetzung.verfuegbar(),
+            "an": uebersetzung.eingeschaltet(),
+            "auto": uebersetzung.automatisch(),
+            "laden": uebersetzung.laden_stand()}
+
+
+class UebersetzungSchalter(BaseModel):
+    an: bool | None = None
+    auto: bool | None = None
+
+
+@router.post("/api/hub/uebersetzung")
+def hub_uebersetzung_schalten(body: UebersetzungSchalter,
+                              user: dict = Depends(admin_user)):
+    if body.an is not None:
+        core.set_setting("tausch_uebersetzung", "1" if body.an else "0")
+    if body.auto is not None:
+        core.set_setting("tausch_uebersetzung_auto", "1" if body.auto else "0")
+    return hub_uebersetzung_stand(user)
+
+
+class UebersetzungLaden(BaseModel):
+    von: str = Field(pattern="^[a-z]{2}$")
+    nach: str = Field(pattern="^(de|en)$")
+
+
+@router.post("/api/hub/uebersetzung/laden")
+def hub_uebersetzung_laden(body: UebersetzungLaden,
+                           user: dict = Depends(admin_user)):
+    """Sprachpakete holen – erst nach der Rückfrage im Browser, die die
+    Größe genannt hat. Platz auf der Instanz entscheidet der Admin."""
+    if not (uebersetzung.eingeschaltet() and uebersetzung.verfuegbar()):
+        raise HTTPException(400, "Übersetzung ist ausgeschaltet")
+    try:
+        if not uebersetzung.laden_starten(body.von, body.nach):
+            raise HTTPException(409, "Es wird schon ein Sprachpaket geladen")
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except requests.RequestException:
+        raise HTTPException(502, "Sprachpakete gerade nicht erreichbar")
+    return uebersetzung.laden_stand()
+
+
+class UebersetzenBody(BaseModel):
+    nach: str = Field(pattern="^(de|en)$")
+
+
+@router.post("/api/hub/trades/{trade_id}/messages/{msg_id}/uebersetzen")
+def hub_nachricht_uebersetzen(trade_id: str, msg_id: int,
+                              body: UebersetzenBody,
+                              user: dict = Depends(current_user)):
+    """Eine eingehende Nachricht übersetzen. Fehlen Sprachpakete, kommt
+    statt der Übersetzung die Liste mit Größen zurück – die Rückfrage
+    stellt der Browser, geladen wird erst danach."""
+    if not (uebersetzung.eingeschaltet() and uebersetzung.verfuegbar()):
+        raise HTTPException(400, "Übersetzung ist ausgeschaltet")
+    with core.db() as conn:
+        m = conn.execute("SELECT id, mine, body FROM trade_messages"
+                         " WHERE id = ? AND trade_id = ?",
+                         (msg_id, trade_id)).fetchone()
+    if not m:
+        raise HTTPException(404, "Nachricht nicht gefunden")
+    if m["mine"]:
+        raise HTTPException(400, "Eigene Nachrichten werden nicht übersetzt")
+    gemerkt = uebersetzung.gemerkt([msg_id], body.nach).get(msg_id)
+    if gemerkt:
+        return {"text": gemerkt["text"], "von": gemerkt["von"],
+                "nach": body.nach}
+    von = uebersetzung.erkennen(m["body"])
+    if not von:
+        raise HTTPException(422, "Sprache nicht sicher erkannt")
+    if von == body.nach:
+        return {"text": m["body"], "von": von, "nach": body.nach,
+                "gleich": True}
+    if not uebersetzung.bereit(von, body.nach):
+        try:
+            fehlt = uebersetzung.fehlende(von, body.nach)
+        except LookupError as e:
+            raise HTTPException(404, str(e))
+        except requests.RequestException:
+            raise HTTPException(502, "Sprachpakete gerade nicht erreichbar")
+        return {"von": von, "nach": body.nach, "fehlt": [
+            {"von": f["von"], "nach": f["nach"], "bytes": f["bytes"]}
+            for f in fehlt]}
+    text = uebersetzung.uebersetzen(m["body"], von, body.nach)
+    uebersetzung.merken(msg_id, von, body.nach, text)
+    return {"text": text, "von": von, "nach": body.nach}
 
 
 class TradeStartBody(BaseModel):
@@ -1067,6 +1193,9 @@ def hub_delete_trade(trade_id: str, user: dict = Depends(current_user)):
         except requests.RequestException:
             raise HTTPException(502, "Hub nicht erreichbar")
     with core.db() as conn:
+        conn.execute("DELETE FROM tausch_uebersetzungen WHERE msg_id IN"
+                     " (SELECT id FROM trade_messages WHERE trade_id = ?)",
+                     (trade_id,))
         conn.execute("DELETE FROM trade_messages WHERE trade_id = ?", (trade_id,))
         conn.execute("DELETE FROM trades WHERE id = ?", (trade_id,))
     return {"ok": True}

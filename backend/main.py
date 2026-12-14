@@ -19,7 +19,7 @@ import uuid
 from typing import Literal
 
 import requests
-from fastapi import (Depends, FastAPI, File, HTTPException, Request,
+from fastapi import (Depends, FastAPI, File, Form, HTTPException, Request,
                      Response, UploadFile)
 from fastapi.exceptions import RequestValidationError
 from starlette.concurrency import run_in_threadpool
@@ -6951,7 +6951,8 @@ def _scan_kontingent() -> None:
 
 
 @app.post("/api/scan")
-def scan(file: UploadFile = File(...), user: dict = Depends(current_user)):
+def scan(file: UploadFile = File(...), nur_figuren: bool = Form(False),
+         user: dict = Depends(current_user)):
     raw = file.file.read()
     if not raw:
         raise HTTPException(400, "Kein Bild empfangen")
@@ -6965,7 +6966,7 @@ def scan(file: UploadFile = File(...), user: dict = Depends(current_user)):
         return _schachtel_antwort(cmf.nachschlagen(gelesen[0]), gelesen[1])
     _scan_kontingent()
     try:
-        result = integrations.recognize(raw)
+        result = integrations.recognize(raw, nur_figuren=nur_figuren)
     except requests.Timeout:
         raise HTTPException(504, "Brickognize antwortet nicht – später erneut versuchen")
     except requests.RequestException as e:

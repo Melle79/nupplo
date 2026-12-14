@@ -14,6 +14,12 @@ import core
 import woerterbuch
 
 BRICKOGNIZE_URL = "https://api.brickognize.com/predict/"
+# Nur Figuren (3.12.0, 14.12.2026): Der Live-Scan vom Bildschirm sieht
+# fast immer eine Figur – im Stream hält jemand sie in die Kamera. Unter
+# allem gesucht, drängten sich Teile und Sets davor (ein Helm in der Hand
+# ergab „Teil 30381“ statt der Figur). Die Antwort sieht aus wie bei
+# /predict/. Das normale Foto sucht weiter unter allem.
+BRICKOGNIZE_FIGUREN_URL = "https://api.brickognize.com/predict/figs/"
 # Echte Version und ein Kontaktweg: Brickognize stellt seine Erkennung
 # kostenlos bereit. Wenn Nupplo dort einmal auffällt, soll man uns
 # erreichen können, statt nur sperren zu müssen.
@@ -250,11 +256,13 @@ def _masse_mit_drehung(raw: bytes) -> tuple[int, int]:
     return (h, b) if drehung in (5, 6, 7, 8) else (b, h)
 
 
-def recognize(raw_image: bytes) -> dict:
-    """Bild an Brickognize schicken, Kandidatenliste zurückgeben."""
+def recognize(raw_image: bytes, nur_figuren: bool = False) -> dict:
+    """Bild an Brickognize schicken, Kandidatenliste zurückgeben.
+
+    `nur_figuren`: nur Figuren als Treffer (Live-Scan vom Bildschirm)."""
     jpeg = prepare_image(raw_image)
     resp = requests.post(
-        BRICKOGNIZE_URL,
+        BRICKOGNIZE_FIGUREN_URL if nur_figuren else BRICKOGNIZE_URL,
         files={"query_image": ("scan.jpg", jpeg, "image/jpeg")},
         headers={"User-Agent": USER_AGENT},
         timeout=30,

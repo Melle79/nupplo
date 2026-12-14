@@ -268,6 +268,8 @@ def test_jede_gespeicherte_einstellung_ist_eingeordnet():
                                 # GEHEIME_SETTINGS
         "ollama_bild_model",    # dasselbe für das Modell, das Bilder ansieht
         "cmf_teilen",           # „Gelernte Schachtel-Codes teilen“, 0/1
+        # Tauschnachrichten übersetzen (3.12.0), je 0/1
+        "tausch_uebersetzung", "tausch_uebersetzung_auto",
         # Tageslimit je Gerät (Windows, 25.11.2026): Zahlen und Tage, kein
         # Schlüssel
         "bl_geraet_limit", "bl_verbrauch_tag", "bl_verbrauch_n",

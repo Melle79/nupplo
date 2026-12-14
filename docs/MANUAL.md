@@ -2121,6 +2121,34 @@ the conversation is open. **If the other side deletes a conversation**, it
 stays readable for you but is marked "deleted by the other side"; replying is
 no longer possible.
 
+#### Translating messages in other languages
+
+If someone writes to you in French, Dutch or another language, Nupplo can
+translate the message, on your own instance. The text is never sent to a
+translation service; messages stay as encrypted and private as before.
+
+- **Turn it on:** *Settings → Trading network → Translate trade messages*
+  (admins only). It is off by default.
+- **Translate:** Below an incoming message in another language there is
+  “Translate (French)”. It translates into the interface language, German or
+  English. Your own messages always go out in the original.
+- **Downloading languages:** The first time, Nupplo asks whether it may
+  download the language and tells you the size. A pack is usually 65–150 MB (Spanish
+  285 MB), and since everything goes via English, French → German needs two packs (about
+  220 MB). They come from argos-net.com; that server only learns the language
+  pair, never any text. After that the instance translates offline.
+- **Always automatically:** After the first translation the conversation
+  offers to translate automatically from then on (also in settings). This
+  applies to languages already downloaded.
+- **Show original:** A translated message says “Machine-translated · Show
+  original”. The translation is decent but not perfect – in testing, German
+  “Versand übernehme ich” (“I’ll pay for shipping”) became “I take
+  delivery”. When in doubt, read the original.
+
+Translations are kept on this instance only. They are not part of the backup
+or of syncing, and **a report always contains the original** – nobody gets
+reported for a machine’s mistake.
+
 ### 12.7 Reporting
 
 If something goes wrong, "⚑ Report" sends a report to the hub admin. The

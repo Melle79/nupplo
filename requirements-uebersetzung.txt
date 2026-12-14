@@ -1,0 +1,14 @@
+# Übersetzen von Tauschnachrichten (3.12.0) – Laufzeit von Argos Translate.
+#
+# Argos selbst steht NICHT hier: `pip install argostranslate` zöge stanza und
+# damit PyTorch nach, über 5 GB, von denen nichts gebraucht wird (der
+# Satz-Erkenner läuft fest über MiniSBD). Das Dockerfile installiert Argos
+# deshalb mit `--no-deps`, danach nur diese Pakete – zusammen rund 230 MB.
+ctranslate2>=4.5
+sentencepiece>=0.2
+packaging>=23
+# Argos 1.11 verlangt <0.2; 0.2 wird nicht gebraucht und nicht geprüft.
+sacremoses>=0.0.53,<0.2
+minisbd>=0.9
+# Spracherkennung der eingehenden Nachricht, wenige MB.
+py3langid>=0.3

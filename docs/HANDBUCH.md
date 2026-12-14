@@ -1071,8 +1071,9 @@ die App nur, solange der Live-Scanner offen ist – mit dem Katalogbild des
 besten Treffers neben der Aufnahme und einem **Verlauf** darunter, aus dem
 ein Klick jede Erkennung zurückholt. Sieht der Scanner dieselbe Figur mehrmals (etwa auf
 einem Drehteller), sammelt er bis zu sechs **Ansichten**; die angehakten
-kommen beim Hinzufügen als eigene Fotos an den Artikel. „🧍 Nur Figuren“ blendet Sets und
-Teile aus, „🔔 Ton bei Wunsch“ klingelt, wenn ein Treffer auf der
+kommen beim Hinzufügen als eigene Fotos an den Artikel. „🧍 Nur Figuren“ (ab Werk an) sucht
+gleich nur unter Figuren – so drängen sich kein Helm und kein Teil aus der
+Hand vor die Figur; ausgeschaltet sucht der Scanner unter allem, „🔔 Ton bei Wunsch“ klingelt, wenn ein Treffer auf der
 Wunschliste steht. **Strg+L** erkennt sofort. Nupplos eigenes Fenster ist
 auf den Aufnahmen nicht zu sehen.
 
@@ -2777,6 +2778,36 @@ und was ganz weg ist, verschwindet dort.
 Gespräch offen ist. **Löscht das Gegenüber ein Gespräch**, bleibt es bei dir
 lesbar, steht aber als „vom Gegenüber gelöscht" da; antworten geht dann
 nicht mehr.
+
+#### Nachrichten in anderen Sprachen übersetzen
+
+Schreibt dir jemand auf Französisch, Niederländisch oder in einer anderen
+Sprache, kann Nupplo die Nachricht übersetzen – auf deiner Instanz selbst.
+Der Text geht dabei an keinen Übersetzungsdienst; die Nachrichten bleiben so
+verschlüsselt und privat wie vorher.
+
+- **Einschalten:** *Einstellungen → Tausch-Netzwerk → Tauschnachrichten
+  übersetzen* (nur Admins). Ab Werk ist das aus.
+- **Übersetzen:** Unter einer eingehenden Nachricht in fremder Sprache steht
+  „Übersetzen (Französisch)“. Übersetzt wird in die Sprache der Oberfläche,
+  also Deutsch oder Englisch. Eigene Nachrichten gehen immer im Original
+  raus.
+- **Sprachen laden:** Beim ersten Mal fragt Nupplo, ob es die Sprache laden
+  darf, und nennt die Größe. Ein Paket hat meist 65–150 MB (Spanisch 285 MB),
+  und weil alles über Englisch läuft, braucht Französisch → Deutsch zwei Pakete (rund 220 MB).
+  Sie kommen von argos-net.com; der Server erfährt dabei nur das Sprachpaar,
+  nie einen Text. Danach übersetzt die Instanz ohne Internet.
+- **Immer automatisch:** Nach der ersten Übersetzung bietet das Gespräch an,
+  künftig automatisch zu übersetzen (auch in den Einstellungen). Das gilt für
+  Sprachen, die schon geladen sind.
+- **Original zeigen:** Eine übersetzte Nachricht trägt „Maschinell übersetzt
+  · Original zeigen“. Die Übersetzung ist ordentlich, aber nicht perfekt –
+  aus „Versand übernehme ich“ wurde im Test schon mal „I take delivery“. Im
+  Zweifel das Original lesen.
+
+Übersetzungen merkt sich nur diese Instanz. Sie kommen nicht in die
+Sicherung und nicht in den Abgleich, und **eine Meldung enthält immer das
+Original** – niemand wird für einen Fehler der Maschine gemeldet.
 
 ### 12.7 Melden
 

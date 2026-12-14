@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.12.0 – Dezember 2026
+
+### Neu
+- **Tauschnachrichten übersetzen.** Kommt eine Nachricht in einer anderen
+  Sprache, übersetzt die Instanz sie auf Knopfdruck selbst, mit Argos
+  Translate – der Text geht an keinen Dienst, die Ende-zu-Ende-Verschlüsselung
+  bleibt, was sie ist. Ab Werk aus (*Einstellungen → Tausch-Netzwerk*), nur
+  eingehende Nachrichten, in die Sprache der Oberfläche. Sprachpakete (meist
+  65–150 MB je Richtung, Spanisch 285 MB, alles über Englisch) lädt die
+  Instanz erst nach Rückfrage mit Größe von argos-net.com; danach geht es
+  ohne Internet. Nach der ersten Übersetzung lässt sich „Immer automatisch
+  übersetzen“ einschalten. Übersetzungen liegen nur lokal, nicht in
+  Sicherung und Abgleich, und Meldungen tragen immer das Original. Das
+  Image wird dadurch rund 100 MB größer; Argos steht ohne seine schweren
+  Abhängigkeiten darin (`requirements-uebersetzung.txt`).
+
+### Geändert
+- **Live-Scan vom Bildschirm sucht nur unter Figuren.** Mit „🧍 Nur Figuren“
+  – jetzt ab Werk an – fragt die Instanz Brickognizes eigene Figurensuche
+  statt der allgemeinen. Bisher wurde unter allem gesucht und erst danach
+  gefiltert: Hielt jemand einen Helm in der Hand, kam ein Teil vor der
+  Figur, und nach dem Filter blieb oft nichts übrig. Das normale Foto sucht
+  weiter unter allem.
+
 ## 3.11.1 – Dezember 2026
 
 ### Geändert
