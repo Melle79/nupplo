@@ -16,7 +16,9 @@ Daten fehlen.
 Sammlerprofis, Einkaufslisten anlegen und ändern auch; Standard-Benutzer
 dürfen Artikel einer Liste nur verbuchen.
 """
+import json
 import math
+import re
 import secrets
 import sqlite3
 import time
@@ -72,10 +74,19 @@ TABELLEN = {
         "haendler_spalten": {"paid_price"},
     },
     "price_history": {"zeit": "ts * 1000"},
+    # Händler-Ankauf (18.12.2026): je erkannter Figur eine Zeile – was der
+    # Scanner sah, wie sicher, welche Vorschläge, das Foto. Kommt nur aus
+    # den Apps; die Weboberfläche zeigt es nicht.
+    "ankauf_zeilen": {
+        "zeit": "zeit * 1000",
+        "verweise": {"list_id": ("list_uuid", "shopping_lists"),
+                     "item_id": ("item_uuid", "shopping_items")},
+    },
 }
 
 # Welcher Verweis ist Pflicht? Ohne ihn hängt ein Kind in der Luft.
-PFLICHT_VERWEISE = {"purchases": "entry_id", "shopping_items": "list_id"}
+PFLICHT_VERWEISE = {"purchases": "entry_id", "shopping_items": "list_id",
+                    "ankauf_zeilen": "list_id"}
 
 # Was ein Standard-Benutzer an einem Listen-Artikel ändern darf: verbuchen,
 # wie „Da! Ab in die Sammlung“ in der Web-App – sonst nichts.
@@ -101,6 +112,17 @@ def migrieren(conn) -> None:
                  "n INTEGER NOT NULL, erschoepft INTEGER NOT NULL DEFAULT 0, "
                  "zuletzt INTEGER NOT NULL, PRIMARY KEY (tag, schluessel, geraet))")
     conn.execute("DELETE FROM bl_verbrauch WHERE tag < date('now', '-3 days')")
+    # Erkennungen beim Händler-Ankauf (18.12.2026), siehe TABELLEN.
+    conn.execute("CREATE TABLE IF NOT EXISTS ankauf_zeilen ("
+                 "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                 "list_id INTEGER NOT NULL, item_id INTEGER, "
+                 "nummer TEXT NOT NULL DEFAULT '', art TEXT NOT NULL DEFAULT '', "
+                 "name TEXT NOT NULL DEFAULT '', sicher INTEGER, "
+                 "gleiche INTEGER NOT NULL DEFAULT 0, von_hand INTEGER NOT NULL DEFAULT 0, "
+                 "zeit INTEGER NOT NULL DEFAULT 0, vorschlaege TEXT NOT NULL DEFAULT '[]', "
+                 "foto TEXT NOT NULL DEFAULT '')")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ankauf_zeilen_liste "
+                 "ON ankauf_zeilen(list_id)")
     conn.execute("CREATE TABLE IF NOT EXISTS sync_stand ("
                  "id INTEGER PRIMARY KEY CHECK (id = 1), rev INTEGER NOT NULL)")
     conn.execute("INSERT OR IGNORE INTO sync_stand (id, rev) VALUES (1, 0)")
@@ -232,11 +254,21 @@ def _satz(t: str, row, karten: _Karten, haendler: bool, geloescht=False) -> dict
         felder[neu] = karten.uuid_von(ziel, felder.pop(spalte, None))
     for spalte in info.get("benutzer", []):
         felder[spalte] = karten.namen.get(felder.get(spalte))
-    if not haendler:
+    if not haendler and not (t == "shopping_items"
+                             and _liste_ist_ankauf(karten.conn, d.get("list_id"))):
         for s in info.get("haendler_spalten", ()):
             felder.pop(s, None)
     satz["fields"] = felder
     return satz
+
+
+def _liste_ist_ankauf(conn, list_id) -> bool:
+    """Auf Ankaufslisten ist der Preis der Ankaufspreis – den braucht jeder,
+    der ankauft, nicht nur ein Sammlerprofi (18.12.2026)."""
+    if list_id is None:
+        return False
+    r = conn.execute("SELECT art FROM shopping_lists WHERE id = ?", (list_id,)).fetchone()
+    return bool(r) and r[0] == "ankauf"
 
 
 def _verborgen(t: str, row, conn, haendler: bool) -> bool:
@@ -342,6 +374,16 @@ def push(body: PushBody, user: dict = Depends(_benutzer())):
     haendler = bool(user["is_dealer"])
     angenommen, abgelehnt = [], []
     with core.db() as conn:
+        # Die Schreibsperre gleich zu Beginn holen (17.12.2026): Sonst lief
+        # der Push als aufgeschobene Transaktion – erst lesen, dann
+        # schreiben –, und hatte dazwischen jemand anderes geschrieben (der
+        # Katalog-Auffrischer der Web-App), verweigerte SQLite im WAL-Modus
+        # das Hochstufen sofort mit „database is locked“, ohne die
+        # Wartezeit aus `core.db()`. Die App zeigte HTTP 500. Mit IMMEDIATE
+        # wartet hier der Push bis zu 10 s, und wer danach schreiben will,
+        # wartet auf ihn.
+        if body.changes:
+            conn.execute("BEGIN IMMEDIATE")
         karten = _Karten(conn)
         # Was ab hier einen neuen Stand bekommt, hat dieses Gerät selbst
         # ausgelöst (etwa die Summe eines Eintrags, dessen Kaufposten es
@@ -389,6 +431,60 @@ def push(body: PushBody, user: dict = Depends(_benutzer())):
     return {"accepted": angenommen, "rejected": abgelehnt}
 
 
+VORSCHLAEGE_HOECHSTENS = 6
+# Eigener Upload, oder ein Foto aus dem Ordner-Abgleich (`eigen:<32 hex>.jpg`,
+# so schreiben es die Apps; Windows wendet Ordner-Pakete über _eingang an).
+_FOTO = re.compile(r"^(/uploads/[A-Za-z0-9._-]{1,120}|eigen:[0-9a-f]{32})\.jpg$")
+
+
+def _ankauf_zeile_pruefen(werte: dict) -> None:
+    """Vorschläge als JSON-Liste (bis sechs), das Foto nur als Adresse eines
+    eigenen Uploads – keine fremden Adressen, keine Pfade nach oben."""
+    if "vorschlaege" in werte:
+        roh = werte["vorschlaege"]
+        try:
+            liste = json.loads(roh) if isinstance(roh, str) else roh
+        except ValueError:
+            raise _Abgelehnt("invalid", "Vorschläge sind kein JSON")
+        if not isinstance(liste, list) or len(liste) > VORSCHLAEGE_HOECHSTENS:
+            raise _Abgelehnt("invalid", "Höchstens sechs Vorschläge")
+        werte["vorschlaege"] = json.dumps(liste, ensure_ascii=False)
+    foto = werte.get("foto")
+    if foto and not _FOTO.match(foto):
+        raise _Abgelehnt("invalid", "Foto muss ein eigener Upload sein")
+    for s in ("gleiche", "von_hand"):
+        if s in werte and isinstance(werte[s], bool):
+            werte[s] = int(werte[s])
+        if s in werte and werte[s] not in (0, 1):
+            raise _Abgelehnt("invalid", f"{s} muss 0 oder 1 sein")
+    # Sicherheit in Prozent, wie die Apps sie zeigen; bei Handeingabe leer.
+    if "sicher" in werte and werte["sicher"] is not None:
+        v = werte["sicher"]
+        if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 100:
+            raise _Abgelehnt("invalid", "sicher muss 0 bis 100 sein")
+
+
+def _ankauf(conn, t: str, c: Aenderung, row, karten: _Karten) -> bool:
+    """Gehört die Änderung zu einer Ankaufsliste – vorher wie nachher?"""
+    if t == "ankauf_zeilen":
+        t = "shopping_items"      # gleiche Prüfung über die Liste
+    if t == "shopping_lists":
+        vorher = row["art"] if row is not None else "ankauf"
+        nachher = vorher if c.deleted else c.fields.get("art", vorher)
+        return vorher == "ankauf" and nachher == "ankauf"
+    listen = set()
+    if row is not None:
+        listen.add(row["list_id"])
+    if not c.deleted and "list_uuid" in c.fields:
+        listen.add(karten.id_von("shopping_lists", c.fields["list_uuid"]))
+    if not listen or None in listen:
+        return False
+    arten = {r[0] for r in conn.execute(
+        "SELECT art FROM shopping_lists WHERE id IN (%s)" % ",".join("?" * len(listen)),
+        list(listen))}
+    return arten == {"ankauf"}
+
+
 def _anwenden(conn, c: Aenderung, karten: _Karten, user: dict, haendler: bool,
               beginn: int) -> int:
     t = c.table
@@ -409,11 +505,20 @@ def _anwenden(conn, c: Aenderung, karten: _Karten, user: dict, haendler: bool,
             return _satz(t, stein, karten, haendler, geloescht=True)
         return None
 
+    # Ankaufslisten (18.12.2026): Der Händler-Ankauf hängt in den Apps nicht
+    # mehr am Sammlerprofi. Listen der Art „ankauf“ und ihre Posten darf
+    # deshalb jeder abgleichen – aber nur diese: Eine Einkaufsliste lässt
+    # sich nicht zur Ankaufsliste umschreiben, um die Regel zu umgehen.
+    if not haendler and t in ("shopping_lists", "shopping_items", "ankauf_zeilen") \
+            and _ankauf(conn, t, c, row, karten):
+        pass
+    elif t == "ankauf_zeilen" and not _ankauf(conn, t, c, row, karten):
+        raise _Abgelehnt("invalid", "Gehört zu keiner Ankaufsliste")
     # Rechte bei Einkaufslisten: anlegen, ändern, löschen nur Profis;
     # Standard-Benutzer dürfen einen vorhandenen Artikel verbuchen.
-    if not haendler and t == "shopping_lists":
+    elif not haendler and t == "shopping_lists":
         raise _Abgelehnt("forbidden", "Einkaufslisten ändern nur Sammlerprofis")
-    if not haendler and t == "shopping_items":
+    elif not haendler and t == "shopping_items":
         if row is None or c.deleted:
             raise _Abgelehnt("forbidden", "Einkaufslisten ändern nur Sammlerprofis")
         # Die Apps schicken immer die ganze Zeile, nicht nur das Verbuchte.
@@ -525,7 +630,8 @@ def _eingang(conn, t: str, felder: dict, karten: _Karten, user: dict, haendler: 
             name = werte[s]
             # Unbekannter Name → der schickende Benutzer.
             werte[s] = None if name is None else karten.nummern.get(str(name).lower(), user["id"])
-    if not haendler:
+    if not haendler and not (t == "shopping_items"
+                             and _liste_ist_ankauf(conn, werte.get("list_id"))):
         for s in info.get("haendler_spalten", ()):
             werte.pop(s, None)
     _pruefen(t, werte)
@@ -540,6 +646,10 @@ MARKTPREIS_SPALTEN = {"price_new", "price_used", "price_data", "price_updated_at
 def _pruefen(t: str, werte: dict) -> None:
     """Dieselben Grenzen wie die Web-App – vor allem keine unendlichen
     Preise: `1e999` legte dort Sammlung, Statistik und Sicherung lahm."""
+    if t == "ankauf_zeilen":
+        # Zuerst: macht aus der Vorschlagsliste den gespeicherten JSON-Text,
+        # den die Typprüfung unten erwartet.
+        _ankauf_zeile_pruefen(werte)
     for k, v in werte.items():
         if isinstance(v, bool):
             continue
@@ -551,6 +661,14 @@ def _pruefen(t: str, werte: dict) -> None:
             raise _Abgelehnt("invalid", f"{k} ist zu lang")
         if v is not None and not isinstance(v, (str, int, float)):
             raise _Abgelehnt("invalid", f"{k} hat einen unbekannten Typ")
+    # Ein Preispunkt ohne jeden Preis (18.12.2026): Ein Gerät schickte seit
+    # dem 15.12. täglich Hunderte davon – überall dort, wo es selbst keinen
+    # Preis bekam. Der Verlauf nimmt den jüngsten Punkt je Artikel, und die
+    # Statistik fiel von rund 19.400 € auf 1.665 €. Solche Punkte sagen
+    # nichts; die Instanz nimmt sie nicht an.
+    if t == "price_history" and werte.get("price_new") is None \
+            and werte.get("price_used") is None:
+        raise _Abgelehnt("invalid", "Preispunkt ohne Preis")
     if "condition" in werte and werte["condition"] not in ("new", "used"):
         raise _Abgelehnt("invalid", "Zustand unbekannt")
     if "item_type" in werte and werte["item_type"] not in ("minifig", "part", "set"):
@@ -566,6 +684,7 @@ def _loeschen(conn, t: str, row, geaendert: int) -> None:
         conn.execute("DELETE FROM purchases WHERE entry_id = ?", (row["id"],))
     if t == "shopping_lists":
         conn.execute("DELETE FROM shopping_items WHERE list_id = ?", (row["id"],))
+        conn.execute("DELETE FROM ankauf_zeilen WHERE list_id = ?", (row["id"],))
     conn.execute(f"DELETE FROM {t} WHERE id = ?", (row["id"],))
     if t == "purchases":
         _summe_nachziehen(conn, row["entry_id"], geaendert)

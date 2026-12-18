@@ -457,3 +457,178 @@ def test_neuer_eintrag_vom_geraet_ohne_fremden_preis(profi):
     _push(profi, {"table": "collection", "uuid": "neu", "updated_at": 1,
                   "fields": {**FIGUR, "added_at": 1, "price_used": 999.0}})
     assert profi.get("/api/collection").json()["items"][0]["price_used"] is None
+
+
+def test_push_haelt_stand_wenn_nebenher_geschrieben_wird(profi, monkeypatch):
+    """HTTP 500 im Abgleich einer App (17.12.2026): „database is
+    locked“, genau als in der Web-App gleichzeitig der Katalog aufgefrischt
+    wurde. Der Push lief in einer aufgeschobenen Transaktion: erst lesen,
+    dann schreiben. Hatte dazwischen ein anderer geschrieben, verweigert
+    SQLite im WAL-Modus das Hochstufen sofort – ohne die 10 s zu warten, die
+    `core.db()` sonst gewährt. Der Push muss sich die Schreibsperre deshalb
+    gleich zu Beginn holen; dann wartet der andere, nicht das Gerät."""
+    import sqlite3
+    echt = sync._anwenden
+    nebenher = {}
+
+    def mit_fremdem_schreiber(conn, *a, **k):
+        conn.execute("SELECT COUNT(*) FROM collection").fetchone()   # Lesestand halten
+        try:
+            andere = sqlite3.connect(core.DB_PATH, timeout=0.2)
+            andere.execute("INSERT OR REPLACE INTO settings (name, value) VALUES ('x', '1')")
+            andere.commit()
+            nebenher["geschrieben"] = True
+        except sqlite3.OperationalError:
+            nebenher["gewartet"] = True     # die Sperre hält der Push
+        finally:
+            andere.close()
+        return echt(conn, *a, **k)
+
+    monkeypatch.setattr(sync, "_anwenden", mit_fremdem_schreiber)
+    r = _push(profi, {"table": "wanted", "uuid": "sperre-1", "updated_at": 1,
+                      "fields": {"item_id": "sw9", "item_type": "minifig",
+                                 "name": "a", "added_at": 1}})
+    assert r["accepted"] and not r["rejected"]
+    assert nebenher == {"gewartet": True}
+
+def test_preispunkt_ohne_preis_wird_abgelehnt(profi):
+    """18.12.2026: Ein Gerät schickte seit dem 15.12. täglich Hunderte
+    Preispunkte ohne jeden Preis. Die Statistik nimmt den jüngsten Punkt je
+    Artikel und fiel von rund 19.400 € auf 1.665 €. Solche Punkte nimmt die
+    Instanz nicht mehr an; einer mit wenigstens einem Preis geht durch."""
+    leer = {"table": "price_history", "uuid": "leer-1", "updated_at": 1,
+            "fields": {"item_id": "sw0107", "item_type": "minifig", "ts": 1797532104,
+                       "price_new": None, "price_used": None, "source": "auto"}}
+    voll = {"table": "price_history", "uuid": "voll-1", "updated_at": 1,
+            "fields": {"item_id": "sw0107", "item_type": "minifig", "ts": 1797532105,
+                       "price_new": None, "price_used": 12.5, "source": "auto"}}
+    r = _push(profi, leer, voll)
+    assert [a["uuid"] for a in r["accepted"]] == ["voll-1"]
+    assert r["rejected"][0]["uuid"] == "leer-1"
+    assert r["rejected"][0]["reason"] == "invalid"
+
+
+def test_statistik_ueberspringt_leere_punkte(profi):
+    """Stehen schon leere Punkte im Verlauf, zählt für die Kurve der letzte
+    echte Preis – nicht 0 €."""
+    e = _eintrag(profi)
+    with core.db() as conn:
+        conn.execute("UPDATE collection SET price_new = 10, price_used = 10, "
+                     "price_updated_at = ? WHERE id = ?", (int(time.time()), e["id"]))
+        conn.execute("DELETE FROM price_history")
+        tag = 86400 * 20000
+        conn.execute("INSERT INTO price_history (item_id, item_type, ts, price_new, "
+                     "price_used, source) VALUES ('sw0001a', 'minifig', ?, 10, 10, 'auto')",
+                     (tag,))
+        conn.execute("INSERT INTO price_history (item_id, item_type, ts, price_new, "
+                     "price_used, source) VALUES ('sw0001a', 'minifig', ?, NULL, NULL, 'auto')",
+                     (tag + 86400,))
+    d = profi.get("/api/stats/dashboard").json()
+    assert [p["value"] for p in d["timeline"]] == [20.0]
+
+def _ankauf(uuid="ank-1", art="ankauf"):
+    return {"table": "shopping_lists", "uuid": uuid, "updated_at": 1,
+            "fields": {"name": "Ankauf Börse", "art": art, "created_at": 1_700_000_000}}
+
+
+def _ankauf_posten(uuid="ankp-1", liste="ank-1"):
+    return {"table": "shopping_items", "uuid": uuid, "updated_at": 1,
+            "fields": {"list_uuid": liste, "item_id": "sw0001a", "item_type": "minifig",
+                       "name": "Battle Droid", "qty": 1, "paid_price": 4.5,
+                       "added_at": 1_700_000_000}}
+
+
+def test_ankaufsliste_geht_unveraendert_durch_den_abgleich(profi):
+    """18.12.2026: Die Apps führen für den Händler-Ankauf die Listenart
+    „ankauf“. Die SE muss sie annehmen und genau so weitergeben – und darf
+    sie in der eigenen Listenansicht nicht als Einkaufsliste zeigen."""
+    r = _push(profi, _ankauf(), _ankauf_posten())
+    assert not r["rejected"], r
+    s = {x["uuid"]: x for x in _saetze(profi)}
+    assert s["ank-1"]["fields"]["art"] == "ankauf"
+    assert s["ankp-1"]["fields"]["paid_price"] == 4.5
+    namen = [l["name"] for l in profi.get("/api/lists").json()["lists"]]
+    assert "Ankauf Börse" not in namen
+
+
+def test_ankauf_auch_ohne_sammlerprofi(standard):
+    """Der Händlermodus hängt in den Apps nicht mehr am Sammlerprofi:
+    Ankaufslisten samt Ankaufspreis gleichen auch Standard-Benutzer ab."""
+    r = _push(standard, _ankauf(), _ankauf_posten())
+    assert not r["rejected"], r
+    s = {x["uuid"]: x for x in _saetze(standard)}
+    assert s["ankp-1"]["fields"]["paid_price"] == 4.5
+
+
+def test_einkaufsliste_wird_nicht_zur_ankaufsliste(profi, standard):
+    """Die Ausnahme gilt nur für Ankaufslisten: Eine Einkaufsliste lässt sich
+    nicht umschreiben, um die Profi-Regel zu umgehen."""
+    _push(profi, _ankauf("ek-1", art="einkauf"))
+    liste = {x["uuid"]: x for x in _saetze(profi)}["ek-1"]
+    r = _push(standard, {"table": "shopping_lists", "uuid": "ek-1", "updated_at": 9**12,
+                         "base_rev": liste["rev"], "fields": {"art": "ankauf"}})
+    assert r["rejected"][0]["reason"] == "forbidden"
+
+
+def _zeile(uuid="z-1", liste="ank-1", posten="ankp-1", **mehr):
+    felder = {"list_uuid": liste, "item_uuid": posten, "nummer": "sw0001a",
+              "art": "minifig", "name": "Battle Droid", "sicher": 92,
+              "gleiche": True, "von_hand": False, "zeit": 1_700_000_000,
+              "vorschlaege": [{"nummer": "sw0001a", "sicher": 92},
+                              {"nummer": "sw0001b", "sicher": 40}],
+              "foto": "/uploads/ankauf-abc123.jpg"}
+    felder.update(mehr)
+    return {"table": "ankauf_zeilen", "uuid": uuid, "updated_at": 1, "fields": felder}
+
+
+def test_ankauf_zeilen_gehen_durch_den_abgleich(standard):
+    """18.12.2026: Beim Händler-Ankauf hält die App je erkannter Figur fest,
+    was der Scanner sah – Nummer, Sicherheit, Vorschläge, Foto. Die SE
+    nimmt das auch ohne Sammlerprofi an und gibt es unverändert weiter;
+    gelöscht kommt es als Löschmarke an."""
+    r = _push(standard, _ankauf(), _ankauf_posten(), _zeile())
+    assert not r["rejected"], r
+    z = {x["uuid"]: x for x in _saetze(standard)}["z-1"]["fields"]
+    assert z["list_uuid"] == "ank-1" and z["item_uuid"] == "ankp-1"
+    assert z["foto"] == "/uploads/ankauf-abc123.jpg" and z["gleiche"] == 1
+    assert z["sicher"] == 92
+    import json as _json
+    assert len(_json.loads(z["vorschlaege"])) == 2
+    stand = _stand(standard)
+    r = _push(standard, {"table": "ankauf_zeilen", "uuid": "z-1", "updated_at": 9**12,
+                         "deleted": True, "fields": {}})
+    assert not r["rejected"], r
+    weg = [x for x in _pull(standard, stand)["changes"] if x["uuid"] == "z-1"]
+    assert weg and weg[0].get("deleted")
+
+
+def test_ankauf_zeilen_pruefung(profi):
+    """Nur zu Ankaufslisten, höchstens sechs Vorschläge, Foto nur als
+    eigener Upload."""
+    _push(profi, _ankauf(), _ankauf_posten(), _ankauf("ek-2", art="einkauf"))
+    falsch = [
+        _zeile("z-a", vorschlaege=[{"nummer": str(i)} for i in range(7)]),
+        _zeile("z-b", foto="https://fremd.example/x.jpg"),
+        _zeile("z-c", foto="/uploads/../data/brickfolio.db"),
+        _zeile("z-d", liste="ek-2", posten=None),
+        _zeile("z-e", sicher=0.92),
+        _zeile("z-f", sicher=101),
+        _zeile("z-g", gleiche=2),
+    ]
+    r = _push(profi, *falsch, _zeile("z-ok", sicher=None, von_hand=True))
+    assert {x["uuid"] for x in r["rejected"]} == {
+        "z-a", "z-b", "z-c", "z-d", "z-e", "z-f", "z-g"}
+    assert [x["uuid"] for x in r["accepted"]][-1] == "z-ok"
+
+
+def test_ankauf_zeile_mit_ordner_foto_und_loeschen_mit_liste(standard):
+    """Fotos aus dem Ordner-Abgleich heißen `eigen:<hex>.jpg` – die nimmt die
+    SE auch an. Und wird die Ankaufsliste gelöscht, gehen ihre Zeilen mit."""
+    r = _push(standard, _ankauf(), _ankauf_posten(),
+              _zeile(foto="eigen:" + "ab" * 16 + ".jpg"))
+    assert not r["rejected"], r
+    r = _push(standard, {"table": "shopping_lists", "uuid": "ank-1", "updated_at": 9**12,
+                         "deleted": True, "fields": {}})
+    assert not r["rejected"], r
+    with core.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM ankauf_zeilen").fetchone()[0] == 0

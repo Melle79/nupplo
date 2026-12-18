@@ -1308,7 +1308,8 @@ def price_log(limit: int = 50, user: dict = Depends(dealer_user)):
             "         LAG(price_used) OVER ("
             "           PARTITION BY item_id, item_type ORDER BY ts, rowid"
             "         ) AS vorher_used"
-            "  FROM price_history) "
+            "  FROM price_history"
+            "  WHERE price_new IS NOT NULL OR price_used IS NOT NULL) "
             "SELECT v.item_id, v.item_type, v.ts, v.price_new, "
             "v.price_used, v.source, v.vorher_new, v.vorher_used, "
             "COALESCE(c.name, w.name, si.name, v.item_id) AS name "
@@ -4844,9 +4845,12 @@ def stats_dashboard(user: dict = Depends(current_user)):
             "SELECT id, item_id, item_type, name, img_url, quantity, "
             "condition, year, price_new, price_used, paid_price, "
             "paid_source FROM collection").fetchall()
+        # Leere Punkte überspringen (18.12.2026): Sonst gilt ein Punkt ohne
+        # Preis als jüngster Stand, und der Artikel zählt mit 0 €.
         hist = conn.execute(
             "SELECT item_id, item_type, ts, price_new, price_used "
-            "FROM price_history ORDER BY ts").fetchall()
+            "FROM price_history WHERE price_new IS NOT NULL "
+            "OR price_used IS NOT NULL ORDER BY ts").fetchall()
         bound = _set_bound_map(conn)
         # Einkaufspreise je Liste (offen UND archiviert). Als inventarisiert
         # markierte Listen bleiben aus der Summe heraus, tauchen im Popup aber
@@ -5380,7 +5384,10 @@ BACKUP_TABLES = ["users", "collection", "purchases", "wanted",
                  # Einstellungen je Benutzer und was die Instanz selbst gelernt
                  # hat (Schachtel-Codes, Suchbegriffe).
                  "trades", "trade_messages", "hub_keys",
-                 "benutzer_einstellungen", "cmf_gelernt", "suchbegriffe"]
+                 "benutzer_einstellungen", "cmf_gelernt", "suchbegriffe",
+                 # Erkennungen beim Händler-Ankauf (18.12.2026), samt
+                 # Foto-Adresse; die Fotos selbst liegen unter uploads/.
+                 "ankauf_zeilen"]
 
 
 class OwnerNameBody(BaseModel):
@@ -9652,6 +9659,7 @@ def missing_set_figs(user: dict = Depends(current_user)):
                 prow = conn.execute(
                     "SELECT price_new, price_used FROM price_history "
                     "WHERE item_id = ? AND item_type = 'minifig' "
+                    "AND (price_new IS NOT NULL OR price_used IS NOT NULL) "
                     "ORDER BY ts DESC LIMIT 1", (fig_no,)).fetchone()
                 if prow:
                     price_new, price_used = prow["price_new"], prow["price_used"]
@@ -9841,10 +9849,15 @@ def get_lists(archived: int = 0, user: dict = Depends(current_user)):
     if archived and not user["is_dealer"]:
         raise HTTPException(403, "Das Archiv ist nur für Sammlerprofis")
     with core.db() as conn:
+        # Ankaufslisten (18.12.2026) gehören den Apps: Händler erfassen dort,
+        # was sie jemandem abkaufen. Die SE nimmt sie per Abgleich an und
+        # gibt sie unverändert weiter, zeigt sie aber nicht unter den
+        # Einkaufslisten – abgehakt würden sie hier wie ein Einkauf gebucht.
         lists = conn.execute(
             "SELECT l.*, u.username AS created_by_name FROM shopping_lists l "
             "LEFT JOIN users u ON u.id = l.created_by "
-            "WHERE l.archived = ? ORDER BY l.created_at DESC",
+            "WHERE l.archived = ? AND l.art != 'ankauf' "
+            "ORDER BY l.created_at DESC",
             (1 if archived else 0,)).fetchall()
         # Alle Artikel in einer Abfrage statt einer je Liste – und die
         # deutschen Namen einmal für alle (Durchsicht 17.10.2026).
@@ -9852,7 +9865,8 @@ def get_lists(archived: int = 0, user: dict = Depends(current_user)):
             "SELECT i.*, u.username AS done_by_name FROM shopping_items i "
             "JOIN shopping_lists l ON l.id = i.list_id "
             "LEFT JOIN users u ON u.id = i.done_by "
-            "WHERE l.archived = ? ORDER BY i.done, i.added_at",
+            "WHERE l.archived = ? AND l.art != 'ankauf' "
+            "ORDER BY i.done, i.added_at",
             (1 if archived else 0,)).fetchall()
         mit_namen = _namen_de_anhaengen([dict(r) for r in alle])
         # Auf Verkaufslisten steht unter jedem offenen Posten, was davon in
@@ -9966,7 +9980,7 @@ def create_list(body: ListBody, user: dict = Depends(dealer_user)):
 class RenameListBody(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     # Einkaufs- oder Verkaufsliste; ohne Angabe bleibt es, wie es ist.
-    art: str | None = Field(default=None, pattern="^(einkauf|verkauf)$")
+    art: str | None = Field(default=None, pattern="^(einkauf|verkauf|ankauf)$")
 
 
 @app.post("/api/lists/{list_id}/rename")
@@ -10985,7 +10999,10 @@ def _fetch_and_store_prices(entry: dict, table: str = "collection",
             "SELECT id, ts FROM price_history WHERE item_id = ? AND "
             "item_type = ? ORDER BY ts DESC LIMIT 1",
             (entry["item_id"], entry["item_type"])).fetchone()
-        if not last or history_ts - last["ts"] > 20 * 3600:
+        neu_n, neu_u = avg(result.get("new")), avg(result.get("used"))
+        if neu_n is None and neu_u is None:
+            pass   # ohne Preis kein Punkt – er verdrängte sonst den letzten echten
+        elif not last or history_ts - last["ts"] > 20 * 3600:
             conn.execute(
                 "INSERT INTO price_history (item_id, item_type, ts, "
                 "price_new, price_used, source) VALUES (?, ?, ?, ?, ?, ?)",
@@ -11225,7 +11242,8 @@ def get_price_history(item_type: str, item_no: str,
             return {"points": [], "frisch": False}
         rows = conn.execute(
             "SELECT ts, price_new, price_used FROM price_history "
-            "WHERE item_id = ? AND item_type = ? ORDER BY ts ASC LIMIT 400",
+            "WHERE item_id = ? AND item_type = ? AND (price_new IS NOT NULL "
+            "OR price_used IS NOT NULL) ORDER BY ts ASC LIMIT 400",
             (item_no, item_type)).fetchall()
     return {"points": [dict(r) for r in rows], "frisch": True}
 

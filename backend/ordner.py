@@ -145,6 +145,77 @@ def _verschluesseln(schluessel, ordner_id, geraet, nummer, inhalt: dict) -> byte
     return KOPF + nonce + AESGCM(schluessel).encrypt(nonce, roh, aad)
 
 
+# Fotos des Händler-Ankaufs (18.12.2026): `eigen:<32 hex>.jpg` in
+# ankauf_zeilen.foto, im Ordner als bilder/<name>.bild – Kopf, Nonce,
+# AES-GCM(JPEG) mit „<ordner>/bilder/<name>“ als gebundenen Daten, wie die
+# Apps es schreiben. Nicht gepackt, JPEG ist schon dicht. Hier liegen die
+# Bilder bei den eigenen Fotos (uploads/).
+FOTO_NAME = re.compile(r"^[0-9a-f]{32}\.jpg$")
+
+
+def bild_verschluesseln(schluessel, ordner_id, name, jpeg: bytes) -> bytes:
+    nonce = secrets.token_bytes(12)
+    return KOPF + nonce + AESGCM(schluessel).encrypt(
+        nonce, jpeg, f"{ordner_id}/bilder/{name}".encode())
+
+
+def bild_entschluesseln(schluessel, ordner_id, name, daten: bytes) -> bytes:
+    if not daten.startswith(KOPF) or len(daten) < len(KOPF) + 28:
+        raise OrdnerFehler("Bild im Ordner ist beschädigt")
+    nonce = daten[len(KOPF):len(KOPF) + 12]
+    return AESGCM(schluessel).decrypt(nonce, daten[len(KOPF) + 12:],
+                                      f"{ordner_id}/bilder/{name}".encode())
+
+
+def _fotoordner() -> Path:
+    from main import _uploads_dir
+    return Path(_uploads_dir())
+
+
+def _eigene_fotos(conn) -> list[str]:
+    return [r[0] for r in conn.execute(
+        "SELECT DISTINCT substr(foto, 7) FROM ankauf_zeilen WHERE foto LIKE 'eigen:%'")
+        if FOTO_NAME.match(r[0] or "")]
+
+
+def bilder_schicken(conn, w: Ablage, schluessel, ordner_id) -> int:
+    """Fotos, die der Ordner noch nicht hat – vor den Paketen, damit ein
+    anderes Gerät zur Zeile auch das Bild findet."""
+    da = {r[0] for r in conn.execute("SELECT name FROM ordner_bilder")}
+    n = 0
+    for name in _eigene_fotos(conn):
+        datei = _fotoordner() / name
+        if name in da or not datei.is_file():
+            continue
+        w.bild_schreiben(name + ".bild",
+                         bild_verschluesseln(schluessel, ordner_id, name, datei.read_bytes()))
+        conn.execute("INSERT OR IGNORE INTO ordner_bilder (name) VALUES (?)", (name,))
+        n += 1
+    return n
+
+
+def bilder_holen(conn, w: Ablage, schluessel, ordner_id) -> int:
+    """Fotos, die zu angekommenen Zeilen fehlen. Liegt eins im Ordner noch
+    nicht, kommt es beim nächsten Lauf."""
+    n = 0
+    for name in _eigene_fotos(conn):
+        ziel = _fotoordner() / name
+        if ziel.exists():
+            continue
+        roh = w.bild(name + ".bild")
+        if roh is None:
+            continue
+        try:
+            jpeg = bild_entschluesseln(schluessel, ordner_id, name, roh)
+        except Exception:
+            continue          # kaputt oder fremd – nicht den Lauf abbrechen
+        ziel.parent.mkdir(parents=True, exist_ok=True)
+        ziel.write_bytes(jpeg)
+        conn.execute("INSERT OR IGNORE INTO ordner_bilder (name) VALUES (?)", (name,))
+        n += 1
+    return n
+
+
 def _entschluesseln(schluessel, ordner_id, geraet, nummer, daten: bytes) -> dict:
     """Wirft bei allem, was nicht genau so geschrieben wurde – auch bei einer
     Datei, die der Cloud-Dienst erst halb heruntergeladen hat. Die gebundenen
@@ -172,6 +243,8 @@ def migrieren(conn) -> None:
     # Kinder, deren Elternsatz noch fehlt: im nächsten Lauf wieder versuchen.
     # Beim SE-Abgleich kommt der Elternsatz im selben Holen; hier kann sein
     # Paket noch unterwegs sein.
+    # Welche Ankaufsfotos schon im Ordner liegen (18.12.2026).
+    conn.execute("CREATE TABLE IF NOT EXISTS ordner_bilder (name TEXT PRIMARY KEY)")
     conn.execute("CREATE TABLE IF NOT EXISTS ordner_warten ("
                  "tabelle TEXT NOT NULL, uuid TEXT NOT NULL, satz TEXT NOT NULL, "
                  "PRIMARY KEY (tabelle, uuid))")
@@ -539,12 +612,17 @@ def _abgleichen(conn, w: Ablage, schluessel, kopf, ich) -> dict:
     # soll die Web-App nicht auf die Datenbank warten müssen.
     gelesen = json.loads(_setting(conn, "ordner_gelesen", "{}") or "{}")
     saetze, neu_gelesen = lesen(w, schluessel, kopf["id"], ich, gelesen)
+    # Bilder vor den Paketen und außerhalb der Sperre: Hochladen zu Google
+    # Drive dauert, und die Web-App soll so lange nicht warten.
+    bilder = bilder_schicken(conn, w, schluessel, kopf["id"])
+    conn.commit()
     # Dann sofort sperren: Zwischen dem Merken des Stands und dem ersten
     # Schreiben dürfte sonst eine Änderung aus der Web-App fallen – sie
     # gälte als Echo und ginge nie hinaus.
     conn.execute("BEGIN IMMEDIATE")
     geholt = holen(conn, saetze, neu_gelesen, ich)
     geschickt = schicken(conn, w, schluessel, kopf, ich)
+    bilder += bilder_holen(conn, w, schluessel, kopf["id"])
     _setzen(conn, "ordner_zuletzt", int(time.time()))
     _setzen(conn, "ordner_fehler", "")
     return {"geholt": geholt, "geschickt": geschickt, "abgelehnt": 0}

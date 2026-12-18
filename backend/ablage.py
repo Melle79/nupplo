@@ -72,6 +72,14 @@ class Ablage:
         """Für die Anzeige: wo der Abgleich liegt."""
         raise NotImplementedError
 
+    # Bilder im Unterordner bilder/, verschlüsselt (18.12.2026, Kamerafotos
+    # des Händler-Ankaufs). Eine Ablage ohne Bilder gibt keine her.
+    def bild(self, name: str) -> bytes | None:
+        return None
+
+    def bild_schreiben(self, name: str, daten: bytes) -> None:
+        pass
+
 
 # ------------------------------------------------------------ Platte
 
@@ -135,6 +143,19 @@ class Platte(Ablage):
         zwischen = eigen / f".{nummer:08d}.{secrets.token_hex(4)}.neu"
         zwischen.write_bytes(daten)
         os.replace(zwischen, eigen / f"{nummer:08d}.paket")
+
+    def bild(self, name: str) -> bytes | None:
+        try:
+            return (self.w / "bilder" / name).read_bytes()
+        except FileNotFoundError:
+            return None
+
+    def bild_schreiben(self, name: str, daten: bytes) -> None:
+        d = self.w / "bilder"
+        d.mkdir(parents=True, exist_ok=True)
+        zwischen = d / f".{name}.{secrets.token_hex(4)}.neu"
+        zwischen.write_bytes(daten)
+        os.replace(zwischen, d / name)
 
     def beschreibung(self) -> str:
         return str(self.gewaehlt)
@@ -320,6 +341,17 @@ class GoogleDrive(Ablage):
     def paket_schreiben(self, geraet: str, nummer: int, daten: bytes) -> None:
         d = self._ordner(self._geraete_ordner(anlegen=True), geraet, anlegen=True)
         self._hochladen(d, f"{nummer:08d}.paket", daten)
+
+    def bild(self, name: str) -> bytes | None:
+        w = self._wurzel()
+        b = w and self._ordner(w, "bilder", anlegen=False)
+        treffer = b and self._kinder(b, name, ordner=False)
+        return self._laden(treffer[0]["id"]) if treffer else None
+
+    def bild_schreiben(self, name: str, daten: bytes) -> None:
+        b = self._ordner(self._wurzel(anlegen=True), "bilder", anlegen=True)
+        if not self._kinder(b, name, ordner=False):
+            self._hochladen(b, name, daten)
 
     def beschreibung(self) -> str:
         return f"Google Drive: Meine Ablage/{UNTERORDNER}"

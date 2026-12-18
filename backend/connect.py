@@ -575,7 +575,11 @@ class Verbinder:
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            log("Anfrage fehlgeschlagen:", type(e).__name__, e)
+            # Mit Pfad (17.12.2026): Beim HTTP 500 im Abgleich stand hier nur
+            # „database is locked“, und welcher Endpunkt es war, ließ sich
+            # nur noch aus der Uhrzeit erraten.
+            log("Anfrage fehlgeschlagen:", scope.get("method", ""),
+                scope.get("path", ""), type(e).__name__, e)
             if not angefangen:
                 await kanal.schicken(nummer, KOPF, json.dumps({"s": 500, "k": {}}).encode())
                 await kanal.schicken(nummer, ENDE)

@@ -1,5 +1,26 @@
 # Changelog
 
+## 3.13.0 – Dezember 2026
+
+### Neu
+- **Ankaufslisten aus den Apps.** Die Apps führen für den Händler-Ankauf eine
+  eigene Listenart. Die Instanz nimmt sie per Abgleich an und gibt sie
+  unverändert weiter, samt Ankaufspreis und den Erkennungen je Figur
+  (Sicherheit, Vorschläge, Foto). Ankaufslisten gleichen auch Benutzer ohne
+  Sammlerprofi ab. In der Listenansicht der Web-App erscheinen sie nicht.
+- **Fotos im Cloud-Ordner-Abgleich.** Kamerafotos des Ankaufs liegen
+  verschlüsselt im Abgleichsordner und kommen auf jedem Gerät an.
+
+### Behoben
+- **Die Wertkurve fiel auf einen Bruchteil**, wenn ein Gerät Preispunkte ohne
+  Preis schickte – der jüngste Punkt je Artikel galt dann als 0 €. Solche
+  Punkte nimmt der Abgleich nicht mehr an, und Kurve, Preisprotokoll und
+  Preisverlauf überspringen vorhandene. Die Preise in der Sammlung waren nie
+  betroffen.
+- **Der Abgleich brach mit HTTP 500 ab**, wenn die Web-App im selben Moment
+  schrieb („database is locked“). Er wartet jetzt bis zu 10 Sekunden auf die
+  Datenbank.
+
 ## 3.12.0 – Dezember 2026
 
 ### Neu
