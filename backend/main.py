@@ -6889,15 +6889,22 @@ def suggest_info(body: SuggestInfoBody, detail: int = 0,
                     info["used"] = row["price_used"]
             out[it.item_id] = info
 
-    if detail and integrations.bricklink_enabled():
+    # Auch mit dem Preisdienst: Sonst stand bei jedem Treffer „noch kein
+    # Preis im Preisdienst“, obwohl der Abzug den Preis hatte (10.12.2026,
+    # Gesamttest Windows 0.10.0, sw0010 im Live-Scanner).
+    if detail and integrations.preise_moeglich():
+        nur_hub = not integrations.bricklink_enabled()
+
         def enrich(it):
             info = out[it.item_id]
-            if it.item_type == "minifig":
+            if nur_hub:
+                pass   # Sets und Jahr gibt es nur mit eigenem Schlüssel
+            elif it.item_type == "minifig":
                 try:
                     info["all_sets"] = _fig_sets_cached(it.item_id)[:12]
                 except Exception:
                     pass
-            if "year" not in info:
+            if "year" not in info and not nur_hub:
                 try:
                     bl = integrations.bricklink_item(it.item_type, it.item_id)
                     if bl.get("year"):

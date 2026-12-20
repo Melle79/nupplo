@@ -443,3 +443,17 @@ def test_wasserzeichen_geht_nicht_weiter(client, hub):
         assert conn.execute("SELECT avg FROM hub_preise").fetchone()[0] == 3.4567891
     p = hubpreise.nachschlagen("minifig", "sw0001a", "U", "DE", "EUR", "sold")
     assert p["avg"] == "3.4600"
+
+
+def test_treffer_bekommen_den_preis_aus_dem_abzug(client, hub):
+    """Scan- und Suchtreffer (`/api/suggest_info?detail=1`) ohne eigenen
+    Schlüssel: Der Preis kommt aus dem Abzug. Vorher fragte die Stelle nur
+    mit BrickLink-Schlüssel, und jeder Treffer hieß „noch kein Preis im
+    Preisdienst“ (10.12.2026, Gesamttest Windows 0.10.0)."""
+    core.set_setting("price_region", "DE")
+    client.post("/api/settings/preisquelle/laden")
+    r = client.post("/api/suggest_info?detail=1", json={"items": [
+        {"item_id": "sw0001a", "item_type": "minifig"},
+        {"item_id": "sw9999", "item_type": "minifig"}]}).json()
+    assert r["sw0001a"]["used"] == 3.5 and "new" not in r["sw0001a"]
+    assert "used" not in r["sw9999"]

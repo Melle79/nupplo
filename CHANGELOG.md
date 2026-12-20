@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.14.0 – Dezember 2026
+
+### Behoben
+- **Preise bei Treffern ohne eigenen BrickLink-Schlüssel.** Beim Scannen und
+  in der Suche stand bei jedem Treffer „noch kein Preis im Preisdienst“,
+  obwohl der Preisdienst den Preis hatte. Jetzt stehen Ø neu und
+  Ø gebraucht aus dem Preisdienst da.
+
 ## 3.13.0 – Dezember 2026
 
 ### Neu
