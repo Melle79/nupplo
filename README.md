@@ -508,10 +508,10 @@ Sammlung tragen:
 
 | was | Repo | wozu |
 |---|---|---|
-| Projektseite brickfolio.cc | `brickfolio-website` | statischer Cloudflare Worker, von Hand veröffentlicht |
-| Katalogdienst | `brickfolio-katalogdienst` | baut den Katalogindex und schreibt ihn verschlüsselt hierher nach `katalog/index.nupplo` |
-| Hub-Konsole | `brickfolio-hub-admin` | Oberfläche zur Verwaltung des Tausch-Netzwerks |
-| Tausch-Hub | `brickfolio-hub` | Cloudflare Worker + D1, den die Instanzen zum Tauschen ansprechen |
+| Projektseite nupplo.com | `nupplo-website` | statischer Cloudflare Worker, von Hand veröffentlicht |
+| Katalogdienst | `nupplo-katalogdienst` | baut den Katalogindex und schreibt ihn verschlüsselt hierher nach `katalog/index.nupplo` |
+| Hub-Konsole | `nupplo-hub-admin` | Oberfläche zur Verwaltung des Tausch-Netzwerks |
+| Tausch-Hub | `nupplo-hub` | Cloudflare Worker + D1, den die Instanzen zum Tauschen ansprechen |
 
 Die App selbst spricht den Hub nur über HTTP an; sie braucht seinen
 Quelltext nicht.
