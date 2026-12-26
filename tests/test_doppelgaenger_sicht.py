@@ -16,7 +16,7 @@ def _wie(p):
     if not shutil.which("node"):
         pytest.skip("node fehlt")
     teile = [re.search(r"function %s\(.*?\n\}\n" % n, APP, re.S).group(0)
-             for n in ("teilKurz", "dgTeile", "artName", "dgFarbe", "dgUnterschiede", "dgNamen", "dgKurzSatz", "dgTeileBilder", "doppelgaengerHtml")]
+             for n in ("nrZeigen", "teilKurz", "dgTeile", "artName", "dgFarbe", "dgUnterschiede", "dgNamen", "dgKurzSatz", "dgTeileBilder", "doppelgaengerHtml")]
     js = ("const lang=\"de\";const tr=(s,v={})=>s.replace(/\\{(\\w+)\\}/g,(_,k)=>v[k]);"
           "const esc=(s)=>String(s);const imgSrc=(u)=>u;"
           "const ANDERES_TEIL={kopf:'Mit anderem Kopf',torso:'Mit anderem Oberkörper'};"
@@ -82,7 +82,7 @@ def test_doppelte_schreibweise_nur_einmal():
     liste = [dict(d, item_no="LLP002a"), dict(d, item_no="llp002a"), dict(d, item_no="llp002")]
     fn = re.search(r"function doppelgaengerHtml\(.*?\n\}\n", APP, re.S).group(0)
     js = ("const lang='de';const tr=(s,v={})=>s.replace(/\\{(\\w+)\\}/g,(_,k)=>v[k]);"
-          "const esc=(s)=>String(s);const imgSrc=(u)=>u;const dgTeileBilder=()=>'';const dgTeile=()=>({});"
+          "const esc=(s)=>String(s);const imgSrc=(u)=>u;const dgTeileBilder=()=>'';const dgTeile=()=>({});const nrZeigen=(n)=>n;"
           + fn + "const h=doppelgaengerHtml(%s,'LLP002');"
           "console.log((h.match(/data-info=/g)||[]).length);" % json.dumps(liste))
     out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout

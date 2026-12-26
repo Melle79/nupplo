@@ -789,7 +789,7 @@ function renderWanted(items) {
         <img class="card-img" src="${imgSrc(it.img_url, true)}" data-gid="${esc(it.item_id)}" data-gtype="${esc(it.item_type || "minifig")}" alt="" loading="lazy">
         <div class="card-title tappbar" data-info="${esc(it.item_type || "minifig")}|${esc(it.item_id)}" data-info-name="${esc(it.name)}" data-info-img="${esc(it.img_url || "")}">
           <strong>${esc(nameAnzeige(it))}</strong>
-          <div class="sub">${esc(it.item_id)}${it.year > 0 ? " · " + it.year : ""}${prices ? " · " + prices : ""}</div>
+          <div class="sub">${esc(nrZeigen(it.item_id))}${it.year > 0 ? " · " + it.year : ""}${prices ? " · " + prices : ""}</div>
           ${it.owned > 0 ? `<span class="badge badge-owned">${esc(tr("✔ {n}× in deiner Sammlung", { n: it.owned }))}</span>` : ""}
           ${it.on_lists && it.on_lists.length ? `<span class="badge badge-list" title="${esc(tr("Schon eingeplant – nicht doppelt kaufen"))}">🛒 ${it.on_lists_qty > 1 ? it.on_lists_qty + "× " : ""}${esc(tr("auf Einkaufsliste"))}: ${esc(it.on_lists.join(", "))}</span>` : ""}
           ${it.in_sets && !it.owned ? `<div class="sub in-sets"><span class="in-sets-label">${esc(tr("🧩 fehlt zu deinem Set:"))}</span>${inSetLinks(it.in_sets)}</div>` : ""}
@@ -857,7 +857,7 @@ function renderWanted(items) {
             img_url: found.img_url, bricklink_url: found.bricklink_url,
             year: found.year || 0,
           }});
-          toast(tr("{id} gesetzt – hole Preise …", { id: found.item_id }));
+          toast(tr("{id} gesetzt – hole Preise …", { id: nrZeigen(found.item_id) }));
           await api(`/wanted/${wid}/refresh_prices`, { method: "POST" })
             .catch(() => {});
           loadWanted();
@@ -992,7 +992,7 @@ function applySuggestInfo(info, withDetail, geprueft) {
           parseSetRefs(d.in_sets).forEach(({ no, qty, name }) => {
             seen.add(no);
             links.push(`<button class="set-link owned" data-jump-set="${esc(no)}">`
-              + `✔ ${esc(name)} (${esc(no)}${qty > 1 ? `, ${qty}×` : ""})</button>`);
+              + `✔ ${esc(name)} (${esc(nrZeigen(no))}${qty > 1 ? `, ${qty}×` : ""})</button>`);
           });
         }
         (d.all_sets || []).forEach((s) => {
@@ -1338,7 +1338,7 @@ async function askSetFigures(item, condition, neue = null, rest = 0) {
           <input type="checkbox" data-fig="${i}" checked>
           <img class="card-img fig-img" src="${imgSrc(f.img_url, true)}" alt="" loading="lazy">
           <span><strong>${esc(f.name)}</strong><br>
-            <span class="sub">${esc(f.item_id)}${f.qty > 1 ? ` · ${f.qty}× im Set` : ""}</span>
+            <span class="sub">${esc(nrZeigen(f.item_id))}${f.qty > 1 ? ` · ${f.qty}× im Set` : ""}</span>
           </span>
         </label>`).join("")}
     </div>
@@ -1435,7 +1435,7 @@ async function askRemoveSetFigures(item) {
           <input type="checkbox" data-fig="${i}" checked>
           <img class="card-img fig-img" src="${imgSrc(f.img_url, true)}" alt="" loading="lazy">
           <span><strong>${esc(f.name)}</strong><br>
-            <span class="sub">${esc(f.item_id)} ·
+            <span class="sub">${esc(nrZeigen(f.item_id))} ·
               ${f.condition === "new" ? tr("Neu") : tr("Gebraucht")} ·
               ${f.remove}× entfernen${f.quantity > f.remove
                 ? " " + tr("(von {q}, {rest} bleiben)",
@@ -1510,7 +1510,7 @@ async function loadSetFigs(card, item, btn) {
           <img class="card-img fig-img" src="${imgSrc(f.img_url, true)}" data-gid="${esc(f.item_id)}" data-gtype="minifig" alt="" loading="lazy">
           <div class="fig-info">
             <strong>${esc(f.name)}</strong>
-            <div class="sub">${esc(f.item_id)}${f.qty > 1 ? ` · ${f.qty}× im Set` : ""}
+            <div class="sub">${esc(nrZeigen(f.item_id))}${f.qty > 1 ? ` · ${f.qty}× im Set` : ""}
               ${f.exklusiv ? `<span class="badge badge-exklusiv" title="${esc(tr("Gibt es nur in diesem Set"))}">${esc(tr("Exklusiv"))}</span>` : ""}
               <span class="badge badge-owned" data-fig-badge hidden></span></div>
             <div class="fig-actions" data-fig-actions>
@@ -1599,7 +1599,7 @@ function bauListeHtml(teile, teileDa, hinweis = "") {
         <div class="fig-info">
           ${artName(t.art) ? `<div class="sub bau-art">${esc(artName(t.art))}</div>` : ""}
           <strong>${esc(t.name || t.item_id)}</strong>
-          <div class="sub">${esc(t.item_id)}${t.color_name ? ` · ${esc(t.color_name)}` : ""}${t.qty > 1 ? ` · ${t.qty}×` : ""}</div>
+          <div class="sub">${esc(nrZeigen(t.item_id))}${t.color_name ? ` · ${esc(t.color_name)}` : ""}${t.qty > 1 ? ` · ${t.qty}×` : ""}</div>
         </div>`;
         return `
       <div class="fig-row bau-teil${da.has(t.key) ? " bau-da" : ""}">
@@ -1699,7 +1699,7 @@ async function inFigurenAnbieten(ziel, nr, farbe) {
       <div class="fig-row tappbar" data-info="minifig|${esc(p.item_no)}" data-info-name="${esc(p.name || p.item_no)}" data-info-img="${esc(p.img_url || "")}">
         <img class="card-img fig-img" src="${imgSrc(p.img_url, true)}" alt="" loading="lazy">
         <div class="fig-info"><strong>${esc(p.name || p.item_no)}</strong>
-          ${p.name ? `<div class="sub">${esc(p.item_no)}</div>` : ""}</div>
+          ${p.name ? `<div class="sub">${esc(nrZeigen(p.item_no))}</div>` : ""}</div>
       </div>`).join("")
     + (d.weitere ? `<div class="price-note">${esc(
         tr("und {n} weitere", { n: d.weitere }))}</div>` : "");
@@ -1860,7 +1860,7 @@ function teilGrossZeigen(t) {
       <img src="${imgGross(imgSrc(t.img_url))}" alt="">
       <strong>${esc(t.name_de || t.name || t.item_id)}</strong>
       ${t.name_de && t.name ? `<div class="sub">${esc(t.name.replace(/^Minifigure,\s*/i, ""))}</div>` : ""}
-      <div class="sub">${esc(t.item_id)}${farbe ? ` · ${esc(farbe)}` : ""}</div>
+      <div class="sub">${esc(nrZeigen(t.item_id))}${farbe ? ` · ${esc(farbe)}` : ""}</div>
       ${t.figur ? `<div class="sub">${esc(tr("gehört zu {nr}", { nr: t.figur }))}</div>` : ""}
       ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(tr("Bei BrickLink ansehen"))} ↗</a>` : ""}
     </div>`;
@@ -1941,7 +1941,7 @@ function doppelgaengerHtml(liste, eigeneNr = "") {
       <img class="card-img fig-img" src="${imgSrc(p.img_url, true)}" data-gid="${esc(p.item_no)}" data-gtype="minifig" alt="" loading="lazy">
       <div class="fig-info">
         <strong>${esc(p.name || p.item_no)}</strong>
-        <div class="sub">${esc(p.item_no)}</div>
+        <div class="sub">${esc(nrZeigen(p.item_no))}</div>
         <div class="sub dg-wie">${esc(wie)}</div>
         ${dgTeileBilder(p, eigeneNr)}
       </div>
@@ -2172,7 +2172,7 @@ async function loadFigParts(card, item, btn) {
           <img class="card-img fig-img" src="${imgSrc(p.img_url, true)}" data-gid="${esc(p.item_id)}" data-gtype="part" alt="" loading="lazy">
           <div class="fig-info">
             <strong>${esc(p.name)}</strong>
-            <div class="sub">${esc(p.item_id)}${p.color_name ? ` · ${esc(p.color_name)}` : ""}${p.qty > 1 ? ` · ${p.qty}×` : ""}</div>
+            <div class="sub">${esc(nrZeigen(p.item_id))}${p.color_name ? ` · ${esc(p.color_name)}` : ""}${p.qty > 1 ? ` · ${p.qty}×` : ""}</div>
             ${p.bricklink_url ? `<div class="fig-actions"><a class="mini-btn link" href="${esc(p.bricklink_url)}" target="_blank" rel="noopener">BrickLink ↗</a></div>` : ""}
           </div>
         </div>`).join("");
@@ -2300,7 +2300,7 @@ function steckbriefSetsHtml(d) {
   parseSetRefs(d.in_sets).forEach(({ no, qty: anzahl, name }) => {
     gesehen.add(no);
     links.push(`<button class="set-link owned" data-fi-jump="${esc(no)}">`
-      + `✔ ${esc(name)} (${esc(no)}${anzahl > 1 ? `, ${anzahl}×` : ""})</button>`);
+      + `✔ ${esc(name)} (${esc(nrZeigen(no))}${anzahl > 1 ? `, ${anzahl}×` : ""})</button>`);
   });
   (d.all_sets || []).forEach((s) => {
     if (gesehen.has(s.no)) return;
@@ -2345,7 +2345,7 @@ async function steckbriefOeffnen(itemId, itemType, vorschau, folge = null) {
     <div class="fi-head">
       <img class="fi-img card-img" src="${imgSrc(vorschau && vorschau.img_url, true)}"
            data-gid="${esc(itemId)}" data-gtype="${esc(typ)}" alt="">
-      <div class="fi-meta"><div class="sub">${esc(itemId)}</div></div>
+      <div class="fi-meta"><div class="sub">${esc(nrZeigen(itemId))}</div></div>
     </div>
     <div class="price-note">${esc(tr("Lade Steckbrief …"))}</div>`;
   ov.hidden = false;
@@ -2374,7 +2374,7 @@ async function steckbriefOeffnen(itemId, itemType, vorschau, folge = null) {
       <img class="fi-img card-img" src="${imgSrc(vorschau && vorschau.img_url, true)}"
            data-gid="${esc(itemId)}" data-gtype="${esc(typ)}" alt="">
       <div class="fi-meta">
-        <div class="sub">${esc(itemId)}${jahr > 0 ? " · " + jahr : ""}</div>
+        <div class="sub">${esc(nrZeigen(itemId))}${jahr > 0 ? " · " + jahr : ""}</div>
         ${steckbriefBesitzHtml(d)}
       </div>
     </div>
@@ -2622,8 +2622,16 @@ function themaKopfzeile(it) {
     </div>${feld}`;
 }
 
+/* Set-Nummer zum Anzeigen (3.9.46): Die Endung „-1“ ist BrickLinks
+   Zählung, nicht die LEGO-Nummer – „75060-1“ heißt auf der Packung „75060“.
+   Nur die Anzeige: Datenbank, API, Abgleich, Links und Preise behalten die
+   volle Nummer. Andere Endungen (75245-25) bleiben stehen. */
+function nrZeigen(nr) {
+  return String(nr ?? "").replace(/^(\d{3,7}[a-z]?)-1$/i, "$1");
+}
+
 function collSubId(it) {
-  return `${it.item_id}${it.year > 0 ? " · " + it.year : ""}`;
+  return `${nrZeigen(it.item_id)}${it.year > 0 ? " · " + it.year : ""}`;
 }
 
 function collSubMeta(it) {
@@ -2650,7 +2658,7 @@ function setFigsText(it) {
 function inSetLinks(raw) {
   const links = parseSetRefs(raw).map(({ no, qty, name }) => {
     return `<button class="set-link owned" data-jump-set="${esc(no)}">`
-      + `✔ ${esc(name)} (${esc(no)}${qty > 1 ? `, ${qty}×` : ""})</button>`;
+      + `✔ ${esc(name)} (${esc(nrZeigen(no))}${qty > 1 ? `, ${qty}×` : ""})</button>`;
   });
   if (links.length <= 1) return links.join("");
   return links[0]
@@ -5317,7 +5325,7 @@ function renderScanResults(items, nummern = null) {
       </label>` : "")
     + items.map((it, i) => {
     const scoreCls = it.score >= 60 ? "badge-score" : "badge badge-low";
-    const base = `${it.item_id}${it.category ? " · " + it.category : ""}`;
+    const base = `${nrZeigen(it.item_id)}${it.category ? " · " + it.category : ""}`;
     return `
     <div class="card" data-sug-id="${esc(it.item_id)}" data-sug-base="${esc(base)}">
       <div class="card-head">
@@ -6799,7 +6807,7 @@ function katDetail(e) {
       <img class="kat-modal-bild" src="${imgSrc(e.img_url, true)}" alt="">
       <strong class="kat-modal-name"><span data-setname>${esc(e.name || e.item_no)}</span>${
         jedipediaLink(e.item_no, e.name)}</strong>
-      <div class="sub">${esc(e.item_no)}${e.jahr ? " · " + e.jahr : ""}</div>
+      <div class="sub">${esc(nrZeigen(e.item_no))}${e.jahr ? " · " + e.jahr : ""}</div>
       ${katStand.art === "set" ? `<div class="sb-setdaten" data-setdaten hidden></div>` : ""}
       ${state.bricklinkPrices ? `<div class="price-result kat-modal-preise" data-kat-preise>
         <span class="price-note">${esc(tr("Lade Preise …"))}</span></div>` : ""}
@@ -8575,7 +8583,7 @@ function renderSuggestions(items, meta = {}) {
     return;
   }
   const cards = items.map((it, i) => {
-    const base = `${it.item_id}${it.sub ? " · " + it.sub : ""}`;
+    const base = `${nrZeigen(it.item_id)}${it.sub ? " · " + it.sub : ""}`;
     return `
     <div class="card" data-sug-id="${esc(it.item_id)}" data-sug-base="${esc(base)}">
       <div class="card-head">
@@ -8738,7 +8746,7 @@ function openSuggestModal(it) {
           </div>
           <div class="card-title">
             <strong><span data-setname>${esc(pit.name)}</span></strong>
-            <div class="sub" data-sug-meta>${esc(pit.item_id)}${pit.year > 0 ? " · " + pit.year : ""}</div>
+            <div class="sub" data-sug-meta>${esc(nrZeigen(pit.item_id))}${pit.year > 0 ? " · " + pit.year : ""}</div>
             <span class="badge badge-owned" data-sug-owned hidden></span>
             ${canFigs ? `<div class="sb-setdaten sug-setdaten" data-setdaten hidden></div>` : ""}
           </div>
@@ -10180,7 +10188,7 @@ function listItemRow(it, dealer, verkauf = false) {
     <img class="card-img fig-img" src="${imgSrc(it.img_url, true)}" data-gid="${esc(it.item_id)}" data-gtype="${esc(it.item_type)}" alt="" loading="lazy">
     <div class="fig-info">
       <strong>${esc(nameAnzeige(it))}</strong>
-      <div class="sub">${esc(it.item_id)}${it.qty > 1 ? ` · ${it.qty}×` : ""} · ${it.condition === "new" ? tr("Neu") : tr("Gebraucht")}${prices ? " · " + prices : ""}${it.paid_price != null ? esc(verkauf ? tr(" · Erlös {sum}", { sum: fmtEur(it.paid_price) }) : tr(" · Einkauf {sum}", { sum: fmtEur(it.paid_price) })) : ""}</div>
+      <div class="sub">${esc(nrZeigen(it.item_id))}${it.qty > 1 ? ` · ${it.qty}×` : ""} · ${it.condition === "new" ? tr("Neu") : tr("Gebraucht")}${prices ? " · " + prices : ""}${it.paid_price != null ? esc(verkauf ? tr(" · Erlös {sum}", { sum: fmtEur(it.paid_price) }) : tr(" · Einkauf {sum}", { sum: fmtEur(it.paid_price) })) : ""}</div>
       ${doneInfo}
       ${verkauf && !it.done && it.bestand ? bestandZeile(it) : ""}
       ${verkauf && it.im_netz && !it.done ? `<span class="badge badge-owned">${esc(tr("🤝 im Netz"))}</span>` : ""}
@@ -10899,7 +10907,7 @@ function renderDuplicates(data) {
         <img class="card-img fig-img" src="${imgSrc(it.img_url, true)}" data-gid="${esc(it.item_id)}" data-gtype="${esc(it.item_type)}" alt="" loading="lazy">
         <div class="fig-info">
           <strong>${esc(it.name)}</strong>
-          <div class="sub">${esc(it.item_id)} · ${it.condition === "new" ? tr("Neu") : tr("Gebraucht")}
+          <div class="sub">${esc(nrZeigen(it.item_id))} · ${it.condition === "new" ? tr("Neu") : tr("Gebraucht")}
             · ${esc(tr("{n}× vorhanden", { n: it.quantity }))}${
               it.set_reserved > 0
                 ? " " + tr("({n}× für Sets reserviert)", { n: it.set_reserved })
@@ -11018,7 +11026,7 @@ function renderMissingFigs(data) {
         <img class="card-img fig-img" src="${imgSrc(it.img_url, true)}" data-gid="${esc(it.item_id)}" data-gtype="minifig" alt="" loading="lazy">
         <div class="fig-info">
           <strong>${esc(it.name)}</strong>
-          <div class="sub">${esc(it.item_id)} · <b>${esc(tr("{n}× fehlt", { n: it.missing }))}</b>${
+          <div class="sub">${esc(nrZeigen(it.item_id))} · <b>${esc(tr("{n}× fehlt", { n: it.missing }))}</b>${
             it.owned > 0 ? " " + esc(tr("({n} von {max} da)",
               { n: it.owned, max: it.needed })) : ""}${
             it.unit_price ? ` · Ø ${fmtEur(it.unit_price)}` : ""}${
@@ -11789,7 +11797,7 @@ function livescanKatalogZeigen(it) {
   box.hidden = !it;
   if (!it) return;
   $("live-katalog-bild").src = imgSrc(it.img_url, true);
-  $("live-katalog-text").textContent = `${it.item_id} · ${tr("{n} % sicher", { n: it.score })}`;
+  $("live-katalog-text").textContent = `${nrZeigen(it.item_id)} · ${tr("{n} % sicher", { n: it.score })}`;
 }
 
 /* Dieselbe Figur hintereinander ist eine Zeile, nicht fünf – etwa auf dem
@@ -11853,7 +11861,7 @@ function livescanVerlaufZeigen() {
     return `<button class="live-verlauf-zeile${v.id === livescanAktiv ? " aktiv" : ""}" data-live-id="${v.id}">
       <img src="${livescanTitelbild(v).url}" alt="">
       <span class="wer"><b>${esc(it.name)}</b>
-        <small>${esc(it.item_id)} · ${esc(tr("{n} % sicher", { n: it.score }))}${v.ansichten.length > 1
+        <small>${esc(nrZeigen(it.item_id))} · ${esc(tr("{n} % sicher", { n: it.score }))}${v.ansichten.length > 1
           ? " · " + esc(tr("{n} Ansichten", { n: v.ansichten.length })) : ""}</small></span>
       <small>${v.automatisch ? "⏱ " : ""}${uhr(v.zeit)}</small>
     </button>`;

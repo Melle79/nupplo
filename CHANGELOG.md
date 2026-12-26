@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.14.1 – Dezember 2026
+
+### Geändert
+- **Set-Nummern ohne „-1“.** Sets stehen jetzt mit ihrer LEGO-Nummer da,
+  also „75060“ statt „75060-1“ – die Endung ist nur BrickLinks Zählung.
+  Andere Endungen wie „75245-25“ bleiben stehen. Gespeichert, abgeglichen
+  und bei BrickLink abgefragt wird weiter die volle Nummer; die Suche findet
+  Sets mit und ohne Endung.
+
 ## 3.14.0 – Dezember 2026
 
 ### Behoben
