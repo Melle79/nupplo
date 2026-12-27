@@ -226,7 +226,7 @@ button { font-family: inherit; color: var(--ink); }
 .topbar .turm i:nth-child(3) { box-shadow: inset 0 -.05em 0 #003F7A, 0 0 0 1px var(--noppen-kante); }
 .topbar .turm i:nth-child(4) { box-shadow: inset 0 -.05em 0 #00702E, 0 0 0 1px var(--noppen-kante); }
 /* **Weihnachten: Der Turm wird zum Baum** (Klasse `weihnachten` an
-   `<html>`, gesetzt von `theme-boot.js` vom ersten Advent bis 06.01.).
+   `<html>`, gesetzt von `theme-boot.js` vom ersten Advent bis 28.12.).
    Grün, Blau und Rot werden nach oben schmaler, der gelbe Stein wird zum
    Stern – so bleiben alle vier Farben, und es liest sich als Baum statt
    als Stapel. Vorlage: `docs/logo/weihnachten/`.
@@ -300,6 +300,51 @@ button { font-family: inherit; color: var(--ink); }
   background: url("/static/icons/weihnachtsbaum.svg") center / contain no-repeat;
 }
 .weihnachten .logo-studs i { display: none; }
+
+/* **Jahreswechsel: Rakete und Kleeblatt** (Klassen `rakete` und `kleeblatt`,
+   ebenfalls von `theme-boot.js`). Beide sind überall ein Bild, auch im
+   Startbild: Eine schräge Rakete lässt sich nicht aus waagerechten Steinen
+   stapeln. Das Bild ist rundum etwas größer als der Turm (Kasten 516 × 800
+   statt 476 × 730), deshalb ragt es über dessen Rand. */
+.rakete .turm, .kleeblatt .turm { position: relative; }
+.rakete .turm i, .kleeblatt .turm i { visibility: hidden; }
+.rakete .turm::before, .kleeblatt .turm::before {
+  content: ""; position: absolute; left: -.02em; right: -.02em; bottom: -.01em;
+  height: calc(.52em * 800 / 516);
+}
+.rakete .turm::before { background: url("/static/icons/turm-rakete.svg") center / contain no-repeat; }
+.kleeblatt .turm::before { background: url("/static/icons/turm-kleeblatt.svg") center / contain no-repeat; }
+.rakete .logo-studs, .kleeblatt .logo-studs { height: 40px; }
+.rakete .logo-studs { background: url("/static/icons/turm-rakete.svg") center / contain no-repeat; }
+.kleeblatt .logo-studs { background: url("/static/icons/turm-kleeblatt.svg") center / contain no-repeat; }
+.rakete .logo-studs i, .kleeblatt .logo-studs i { display: none; }
+
+/* Im Startbild steigt die Rakete schräg von unten an ihren Platz, dann
+   zünden zwei Paar Feuerwerke. Das Kleeblatt dreht sich auf. Beides ist
+   fertig, wenn der Gruß kommt (1,48 s), und passt damit in `--halt`. */
+.rakete #splash .turm::before { animation: rakete-flug 1s cubic-bezier(.2, .7, .3, 1) .25s backwards; }
+.kleeblatt #splash .turm::before {
+  transform-origin: 50% 90%;
+  animation: klee-auf .85s cubic-bezier(.34, 1.45, .55, 1) .35s backwards;
+}
+.rakete #splash .logo { position: relative; z-index: 1; }
+.rakete #splash::before, .rakete #splash::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 320px; height: 420px; margin: -210px 0 0 -160px;
+  background: url("/static/icons/feuerwerk-1.svg") center / contain no-repeat;
+  animation: feuerwerk 1.1s ease-out 1.15s backwards;
+}
+.rakete #splash::after {
+  background-image: url("/static/icons/feuerwerk-2.svg");
+  animation-delay: 1.5s;
+}
+@keyframes rakete-flug { from { transform: translate(-1.6em, 6.5em); opacity: 0; } 30% { opacity: 1; } }
+@keyframes klee-auf    { from { transform: scale(0) rotate(-140deg); opacity: 0; } }
+@keyframes feuerwerk   { from { transform: scale(.35); opacity: 0; } 35% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .rakete #splash .turm::before, .kleeblatt #splash .turm::before,
+  .rakete #splash::before, .rakete #splash::after { animation: none; }
+}
 
 /* Der Gruß nimmt den Platz zwischen Wortmarke und Knöpfen und kürzt sich
    am Handy mit „…“, statt die Knöpfe zu verdrängen. */

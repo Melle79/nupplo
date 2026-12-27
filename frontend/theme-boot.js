@@ -18,29 +18,27 @@
     }
   } catch (e) { /* privater Modus o. Ä. */ }
 
-  /* **Weihnachten: Der Turm wird zum Baum**, vom ersten Advent bis
-     Dreikönig (22.11.2026). Hier und nicht in `app.js`, damit schon
-     der Startbildschirm den Baum zeigt und nicht erst den Turm.
+  /* **Der Turm im Logo geht mit dem Kalender**: Baum vom ersten Advent bis
+     28.12., Silvesterrakete vom 29. bis 31.12., buntes Kleeblatt vom 01.
+     bis 07.01. (22.11. und 27.12.2026). Hier und nicht in `app.js`, damit
+     schon der Startbildschirm das richtige Zeichen zeigt und nicht erst
+     den Turm.
 
-     Der erste Advent wandert: Er ist der vierte Sonntag vor dem 25.12.,
-     also zwischen 27.11. und 03.12. Ein festes Datum wäre in den meisten
-     Jahren falsch.
-
-     `?weihnachten=an` / `aus` stellt es zum Ansehen um und merkt es sich;
-     `?weihnachten=auto` gibt es wieder dem Kalender. */
+     `?fest=rakete` (`kleeblatt`, `weihnachten`, `aus`) stellt es zum
+     Ansehen um und merkt es sich; `?fest=auto` gibt es wieder dem Kalender.
+     `?weihnachten=an` / `aus` / `auto` geht weiter wie bisher. */
   try {
-    var q = /[?&]weihnachten=(an|aus|auto)/.exec(location.search);
-    if (q) {
-      if (q[1] === "auto") localStorage.removeItem("bf_weihnachten");
-      else localStorage.setItem("bf_weihnachten", q[1]);
+    var q = /[?&]fest=(weihnachten|rakete|kleeblatt|aus|auto)/.exec(location.search);
+    var alt = /[?&]weihnachten=(an|aus|auto)/.exec(location.search);
+    var wahl = q ? q[1] : alt ? (alt[1] === "an" ? "weihnachten" : alt[1]) : "";
+    if (wahl) {
+      // Der alte Schlüssel stünde sonst für immer im Speicher.
+      localStorage.removeItem("bf_weihnachten");
+      if (wahl === "auto") localStorage.removeItem("bf_fest");
+      else localStorage.setItem("bf_fest", wahl);
     }
-    var w = localStorage.getItem("bf_weihnachten");
-    if (w === "an" || (w !== "aus" && istWeihnachtszeit(new Date()))) {
-      document.documentElement.classList.add("weihnachten");
-    }
-  } catch (e) {
-    if (istWeihnachtszeit(new Date())) document.documentElement.classList.add("weihnachten");
-  }
+  } catch (e) { /* privater Modus o. Ä. */ }
+  setzeFest();
 
   /* **Notausgang für den Startbildschirm.** Er ist von Haus aus sichtbar
      und deckt die ganze Seite ab; weggenommen wird er von `app.js`, wenn
@@ -64,15 +62,34 @@
   }, 6000);
 })();
 
-/* Erster Advent bis einschließlich 06.01. – nach der Ortszeit des Geräts,
-   so wie man den Kalender an der Wand liest. */
-function istWeihnachtszeit(d) {
+/* Welches Fest gerade ist – nach der Ortszeit des Geräts, so wie man den
+   Kalender an der Wand liest. Leer heißt: der gewohnte Turm.
+
+   Der erste Advent wandert: Er ist der vierte Sonntag vor dem 25.12., also
+   zwischen 27.11. und 03.12. Ein festes Datum wäre in den meisten Jahren
+   falsch. */
+function festAm(d) {
   var j = d.getFullYear(), m = d.getMonth(), t = d.getDate();
-  if (m === 0) return t <= 6;
-  if (m !== 10 && m !== 11) return false;
+  if (m === 0) return t <= 7 ? "kleeblatt" : "";
+  if (m === 11 && t >= 29) return "rakete";
+  if (m !== 10 && m !== 11) return "";
   var heilig = new Date(j, 11, 25);
   var tag = heilig.getDay();                       // 0 = Sonntag
   var advent4 = 25 - (tag === 0 ? 7 : tag);        // Dezembertag
   var advent1 = new Date(j, 11, advent4 - 21);     // kann im November liegen
-  return new Date(j, m, t) >= advent1;
+  return new Date(j, m, t) >= advent1 ? "weihnachten" : "";
+}
+
+/* Setzt die Klasse am <html> und sagt, welches Fest gilt. `app.js` ruft das
+   mit dem Gruß erneut auf: Wer die App über Mitternacht offen lässt, soll
+   nicht „Gesundes neues Jahr“ neben der Rakete lesen. */
+function setzeFest() {
+  var fest = festAm(new Date());
+  try {
+    var w = localStorage.getItem("bf_fest");
+    if (w) fest = w === "aus" ? "" : w;
+  } catch (e) { /* dann entscheidet der Kalender */ }
+  var k = document.documentElement.classList;
+  ["weihnachten", "rakete", "kleeblatt"].forEach(function (f) { k.toggle(f, f === fest); });
+  return fest;
 }

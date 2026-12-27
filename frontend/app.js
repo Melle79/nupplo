@@ -3641,16 +3641,32 @@ function anrede(name) {
   return n && n === n.toLowerCase() ? n.charAt(0).toUpperCase() + n.slice(1) : n;
 }
 
+/* Um den Jahreswechsel tritt der Festgruß an die Stelle der Tageszeit:
+   „Guten Rutsch“ ab 27.12., wenn Weihnachten vorbei ist, „Gesundes neues
+   Jahr“, solange das Kleeblatt im Logo steht. Er hängt am Fest aus
+   `theme-boot.js` und nicht an eigenen Tagen, damit Bild und Gruß nie
+   auseinanderlaufen. */
+function festGruss(fest, d, mitName) {
+  if (fest === "kleeblatt") return mitName ? "Gesundes neues Jahr, {name}!" : "Gesundes neues Jahr!";
+  if (fest === "rakete" || (fest === "weihnachten" && d.getMonth() === 11 && d.getDate() >= 27)) {
+    return mitName ? "Guten Rutsch, {name}!" : "Guten Rutsch!";
+  }
+  return "";
+}
+
 function grussFuer(name) {
-  const n = anrede(name);
-  return tr(grussText(new Date().getHours(), !!n), { name: n });
+  const n = anrede(name), jetzt = new Date();
+  return tr(festGruss(setzeFest(), jetzt, !!n) || grussText(jetzt.getHours(), !!n), { name: n });
 }
 
 function setzeGruss() {
   const el = $("topbar-gruss");
   if (!el) return;
   const u = state.user && state.user.username;
-  el.textContent = u ? grussFuer(u) : "";
+  if (!u) { el.textContent = ""; return; }
+  // In der Leiste ohne Namen: „Gesundes neues Jahr, Mia!“ würde am Handy
+  // mitten im Wort abgeschnitten, und der Name steht rechts ohnehin.
+  el.textContent = tr(festGruss(setzeFest(), new Date(), false)) || grussFuer(u);
 }
 
 document.addEventListener("visibilitychange", () => {

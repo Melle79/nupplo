@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.15.0 – Dezember 2026
+
+### Neu
+- **Guten Rutsch und gesundes neues Jahr.** Vom 29. bis 31.12. steht im Logo
+  eine Silvesterrakete, im Startbild fliegt sie ein und zündet ein Feuerwerk.
+  Vom 01. bis 07.01. ist es ein buntes vierblättriges Kleeblatt. Ab dem
+  27.12. grüßt Nupplo mit „Guten Rutsch“, im neuen Jahr mit „Gesundes neues
+  Jahr“. Der Weihnachtsbaum steht deshalb nur noch bis 28.12. statt bis
+  Dreikönig. Vorher ansehen: `?fest=rakete` oder `?fest=kleeblatt` an der
+  Adresse, `?fest=auto` stellt zurück.
+
 ## 3.14.1 – Dezember 2026
 
 ### Geändert
