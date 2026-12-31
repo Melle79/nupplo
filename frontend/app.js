@@ -999,7 +999,7 @@ function applySuggestInfo(info, withDetail, geprueft) {
           if (seen.has(s.no)) return;
           seen.add(s.no);
           links.push(`<a class="set-link ext" href="https://www.bricklink.com/v2/catalog/catalogitem.page?S=${encodeURIComponent(s.no)}" target="_blank" rel="noopener">`
-            + `${esc(s.name)} (${esc(s.no)}${s.qty > 1 ? `, ${s.qty}×` : ""})</a>`);
+            + `${esc(s.name)} (${esc(nrZeigen(s.no))}${s.qty > 1 ? `, ${s.qty}×` : ""})</a>`);
         });
         // Gehört zu einem eigenen Set und fehlt noch? Dann deutlich sagen.
         const missingForOwn = d.in_sets && !(d.owned > 0);
@@ -2307,7 +2307,7 @@ function steckbriefSetsHtml(d) {
     gesehen.add(s.no);
     links.push(`<a class="set-link ext" target="_blank" rel="noopener" href="`
       + `https://www.bricklink.com/v2/catalog/catalogitem.page?S=`
-      + `${encodeURIComponent(s.no)}">${esc(s.name)} (${esc(s.no)}`
+      + `${encodeURIComponent(s.no)}">${esc(s.name)} (${esc(nrZeigen(s.no))}`
       + `${s.qty > 1 ? `, ${s.qty}×` : ""})</a>`);
   });
   if (!links.length) return "";
@@ -2695,13 +2695,13 @@ function renderFigSets(root, item) {
     owned.forEach((s) => {
       seen.add(s.no);
       links.push(`<button class="set-link owned" data-jump-set="${esc(s.no)}">`
-        + `✔ ${esc(s.name)} (${esc(s.no)}${s.qty > 1 ? `, ${s.qty}×` : ""})</button>`);
+        + `✔ ${esc(s.name)} (${esc(nrZeigen(s.no))}${s.qty > 1 ? `, ${s.qty}×` : ""})</button>`);
     });
     (allSets || []).forEach((s) => {
       if (seen.has(s.no)) return;
       seen.add(s.no);
       links.push(`<a class="set-link ext" href="https://www.bricklink.com/v2/catalog/catalogitem.page?S=${encodeURIComponent(s.no)}" target="_blank" rel="noopener">`
-        + `${esc(s.name)} (${esc(s.no)}${s.qty > 1 ? `, ${s.qty}×` : ""})</a>`);
+        + `${esc(s.name)} (${esc(nrZeigen(s.no))}${s.qty > 1 ? `, ${s.qty}×` : ""})</a>`);
     });
     if (!links.length) { el.hidden = true; return; }
     el.hidden = false;
@@ -10971,7 +10971,7 @@ function printDuplicates() {
 function missingSetLinks(sets) {
   const links = sets.map((s) =>
     `<button class="set-link owned" data-jump-set="${esc(s.no)}">`
-    + `${esc(s.name)} (${esc(s.no)}${s.qty > 1 ? `, ${s.qty}×` : ""})</button>`);
+    + `${esc(s.name)} (${esc(nrZeigen(s.no))}${s.qty > 1 ? `, ${s.qty}×` : ""})</button>`);
   if (links.length <= 1) return links.join("");
   return links[0]
     + `<span class="more-sets" hidden> · ${links.slice(1).join(" · ")}</span> `

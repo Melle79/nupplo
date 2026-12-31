@@ -581,6 +581,13 @@ def _anwenden(conn, c: Aenderung, karten: _Karten, user: dict, haendler: bool,
             spalten = ", ".join(f"{k} = ?" for k in werte)
             conn.execute(f"UPDATE {t} SET {spalten}, updated_at = ? WHERE uuid = ?",
                          (*werte.values(), geaendert, c.uuid))
+            # Neue Nummer vom Gerät (fig-… → BrickLink, 30.12.2026): Fotos
+            # und was sonst am Artikel hängt, ziehen mit.
+            if t in ("collection", "wanted", "shopping_items") \
+                    and werte.get("item_id") and werte["item_id"] != row["item_id"]:
+                import main
+                main._nummer_mitnehmen(conn, werte.get("item_type") or row["item_type"],
+                                       row["item_id"], werte["item_id"])
         else:
             conn.execute(f"UPDATE {t} SET updated_at = ? WHERE uuid = ?", (geaendert, c.uuid))
     else:

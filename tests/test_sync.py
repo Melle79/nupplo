@@ -632,3 +632,36 @@ def test_ankauf_zeile_mit_ordner_foto_und_loeschen_mit_liste(standard):
     assert not r["rejected"], r
     with core.db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM ankauf_zeilen").fetchone()[0] == 0
+
+
+def test_neue_nummer_vom_geraet_nimmt_die_fotos_mit(profi):
+    """30.12.2026: Die Apps stellen fig-… auf die BrickLink-Nummer um und
+    schicken die Zeile mit derselben UUID. Die Fotos der Instanz hängen am
+    Artikel (item_type, item_id) und müssen mit, sonst sind sie unsichtbar."""
+    _eintrag(profi, item_id="fig-017911", name="Moff Gideon")
+    with core.db() as conn:
+        conn.execute("INSERT INTO item_photos (item_type, item_id, url, added_at)"
+                     " VALUES ('minifig', 'fig-017911', '/uploads/" + "a" * 32 + ".jpg', 1)")
+    s = _saetze(profi, table="collection")[0]
+    r = _push(profi, {"table": "collection", "uuid": s["uuid"], "updated_at": s["updated_at"] + 1,
+                      "base_rev": s["rev"], "fields": {"item_id": "sw1531"}})
+    assert r["rejected"] == []
+    with core.db() as conn:
+        e = conn.execute("SELECT item_id, quantity, condition FROM collection").fetchone()
+        fotos = [x[0] for x in conn.execute("SELECT item_id FROM item_photos")]
+    assert tuple(e) == ("sw1531", 2, "used")
+    assert fotos == ["sw1531"]
+
+
+def test_fotos_bleiben_wenn_die_alte_nummer_noch_gefuehrt_wird(profi):
+    _eintrag(profi, item_id="fig-017911", name="Moff Gideon")
+    profi.post("/api/wanted", json={"item_id": "fig-017911", "item_type": "minifig",
+                                    "name": "Moff Gideon"})
+    with core.db() as conn:
+        conn.execute("INSERT INTO item_photos (item_type, item_id, url, added_at)"
+                     " VALUES ('minifig', 'fig-017911', '/uploads/" + "b" * 32 + ".jpg', 1)")
+    s = _saetze(profi, table="collection")[0]
+    _push(profi, {"table": "collection", "uuid": s["uuid"], "updated_at": s["updated_at"] + 1,
+                  "base_rev": s["rev"], "fields": {"item_id": "sw1531"}})
+    with core.db() as conn:
+        assert [x[0] for x in conn.execute("SELECT item_id FROM item_photos")] == ["fig-017911"]

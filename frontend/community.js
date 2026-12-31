@@ -1121,7 +1121,7 @@ async function loadShareView() {
           <img class="card-img" src="${imgSrc(it.img_url, true)}" alt="" loading="lazy">
           <div class="card-title tappbar" ${infoAttr(it)}>
             <strong>${esc(it.name)}</strong>
-            <div class="sub">${esc(it.item_id)} · ${it.quantity}× vorhanden ·
+            <div class="sub">${esc(nrZeigen(it.item_id))} · ${it.quantity}× vorhanden ·
               ${it.condition === "new" ? tr("Neu") : tr("Gebraucht")}${esc(cmPreis(it))}</div>
             ${s.known_state ? `<span class="badge ${it.published ? "badge-owned" : "badge-wanted"}">${
               it.published ? tr("veröffentlicht ({n}×)", { n: it.published_qty })
@@ -1672,7 +1672,7 @@ async function loadHubOffers() {
           <div class="card-title">
             <div class="tappbar" ${infoAttr(o)}>
             <strong>${esc(o.name)}</strong>
-            <div class="sub">${esc(o.item_id)}${o.condition ? " · " + (o.condition === "new" ? tr("Neu") : tr("Gebraucht")) : ""}${o.qty > 1 ? " · " + o.qty + "×" : ""}</div>
+            <div class="sub">${esc(nrZeigen(o.item_id))}${o.condition ? " · " + (o.condition === "new" ? tr("Neu") : tr("Gebraucht")) : ""}${o.qty > 1 ? " · " + o.qty + "×" : ""}</div>
             </div>
             <span class="badge badge-owned">von <button type="button" class="cm-name" data-profil="${esc(o.member_id)}">${esc(o.display_name)}</button></span>
             ${o.country ? `<span class="badge cm-land-schild">${esc(cmLand(o.country))}</span>` : ""}
@@ -1924,7 +1924,7 @@ async function loadEntdecken() {
       teile.push(`<div class="cm-karte">
         <img src="${cmBild(h)}" alt="" loading="lazy">
         <div class="cm-mitte tappbar" ${infoAttr(h)}><strong>${esc(h.name)}</strong>
-          <div class="sub">${esc(h.item_id)}${cmZustand(h.condition)} · ${esc(cmArtName(h.deal) + cmPreis(h))} · ${esc(tr("von"))} ${cmName(h.member_id, h.display_name)}</div></div>
+          <div class="sub">${esc(nrZeigen(h.item_id))}${cmZustand(h.condition)} · ${esc(cmArtName(h.deal) + cmPreis(h))} · ${esc(tr("von"))} ${cmName(h.member_id, h.display_name)}</div></div>
         <button class="mini-btn add" data-cm-hat="${i}">${lauf ? "💬 " + esc(tr("Gespräch")) : "💬 " + esc(tr("Anfragen"))}</button>
       </div>`);
     });
@@ -1936,7 +1936,7 @@ async function loadEntdecken() {
     teile.push(`<div class="cm-karte">
       <img src="${cmBild(w)}" alt="" loading="lazy">
       <div class="cm-mitte tappbar" ${infoAttr(w)}><strong>${esc(w.name)}</strong>
-        <div class="sub">${esc(w.item_id)} · ${esc(tr("du hast {n}× übrig", { n: w.hier_abgebbar }))} · ${esc(tr("sucht"))} ${cmName(w.member_id, w.display_name)}</div></div>
+        <div class="sub">${esc(nrZeigen(w.item_id))} · ${esc(tr("du hast {n}× übrig", { n: w.hier_abgebbar }))} · ${esc(tr("sucht"))} ${cmName(w.member_id, w.display_name)}</div></div>
       <button class="mini-btn" data-cm-sucht="${i}">🤝 ${esc(tr("Anbieten"))}</button>
     </div>`);
   });
@@ -2028,7 +2028,7 @@ async function openProfil(memberId) {
     zahlen.push(`<div class="cm-zahl"><b>≈ ${p.collection_count}</b><span>${esc(tr("Figuren"))}</span></div>`);
   }
   const bilder = (liste, markiere) => `<div class="cm-bilder">${liste.map((x, i) =>
-    `<button type="button" class="cm-bild${markiere(x) ? " an" : ""}" data-i="${i}" title="${esc(x.name)} (${esc(x.item_id)})${x.deal ? " · " + esc(cmArtName(x.deal) + cmPreis(x)) : ""}">
+    `<button type="button" class="cm-bild${markiere(x) ? " an" : ""}" data-i="${i}" title="${esc(x.name)} (${esc(nrZeigen(x.item_id))})${x.deal ? " · " + esc(cmArtName(x.deal) + cmPreis(x)) : ""}">
       <img src="${cmBild(x)}" alt="" loading="lazy"></button>`).join("")}</div>`;
   const angebote = p.offers || [];
   const wuensche = p.wants || [];

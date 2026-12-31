@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.15.1 – Dezember 2026
+
+### Behoben
+- **Figuren unter Rebrickable-Nummer bekommen ihre BrickLink-Nummer.** Stand
+  eine Figur als „fig-…“ in Sammlung, Wunsch- oder Einkaufsliste, blieb sie
+  dort ohne Name und Preis, auch wenn der Katalogdienst die BrickLink-Nummer
+  inzwischen kannte. Jetzt stellt die Instanz solche Einträge selbst um,
+  sobald die Nummer eindeutig ist – Anzahl, Zustand, Kaufdaten und Fotos
+  bleiben. Gibt es die Figur unter der neuen Nummer schon, bleibt der
+  Eintrag, wie er ist.
+- **Fotos gehen beim Nummernwechsel mit.** Stellt eine App eine Nummer um
+  oder übernimmt man in der Web-App eine neue BrickLink-Nummer, hängen die
+  Fotos jetzt an der neuen Nummer, statt unsichtbar zurückzubleiben.
+- **„-1“ auch bei „Kommt vor in“ und im Tausch-Netzwerk weg.** Diese Stellen
+  zeigten Set-Nummern noch mit BrickLinks Endung.
+
 ## 3.15.0 – Dezember 2026
 
 ### Neu

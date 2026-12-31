@@ -3508,7 +3508,42 @@ def _apply_new_number(old_id: str, new_id: str) -> int:
                      (new_id, old_id))
         conn.execute("UPDATE price_history SET item_id = ? WHERE item_id = ?",
                      (new_id, old_id))
+        # Die Fotos hängen am Artikel, nicht an der Zeile – sie fehlten hier
+        # und blieben unter der alten Nummer unsichtbar liegen (30.12.2026).
+        conn.execute("UPDATE OR IGNORE item_photos SET item_id = ? "
+                     "WHERE item_id = ?", (new_id, old_id))
+        conn.execute("DELETE FROM item_photos WHERE item_id = ?", (old_id,))
     return changed
+
+
+def _nummer_mitnehmen(conn, item_type: str, alt: str, neu: str) -> int:
+    """Was am Artikel hängt statt an der Zeile – Fotos, Preisverlauf,
+    Set-Verknüpfungen –, zur neuen Nummer mitnehmen (3.9.49).
+
+    **Anlass, 30.12.2026:** Die Apps stellen gespeicherte Rebrickable-
+    Nummern (fig-…) auf die BrickLink-Nummer um und schicken die Zeile mit
+    derselben UUID. Die Zeile kam an, ihre Fotos blieben unter fig-… und
+    waren in keiner Galerie mehr zu sehen.
+
+    Nur wenn die alte Nummer nirgends mehr geführt wird: Steht dieselbe
+    Figur noch woanders unter fig-…, gehören die Fotos auch dorthin.
+    Ein Foto, das unter der neuen Nummer schon hängt, fällt weg – die
+    Datei bleibt, sie gehört ja der neuen Zeile. Gibt die Zahl der
+    umgehängten Fotos zurück."""
+    if not alt or not neu or alt == neu:
+        return 0
+    for tabelle in PRICE_TABLES:
+        if conn.execute(f"SELECT 1 FROM {tabelle} WHERE item_id = ? AND "
+                        "item_type = ? LIMIT 1", (alt, item_type)).fetchone():
+            return 0
+    n = conn.execute("UPDATE OR IGNORE item_photos SET item_id = ? WHERE "
+                     "item_type = ? AND item_id = ?", (neu, item_type, alt)).rowcount
+    conn.execute("DELETE FROM item_photos WHERE item_type = ? AND item_id = ?",
+                 (item_type, alt))
+    conn.execute("UPDATE price_history SET item_id = ? WHERE item_id = ? "
+                 "AND item_type = ?", (neu, alt, item_type))
+    conn.execute("UPDATE set_contents SET fig_no = ? WHERE fig_no = ?", (neu, alt))
+    return n
 
 
 # ------------------------------------------------- Dieselbe Nummer, zweimal

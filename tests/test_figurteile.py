@@ -139,7 +139,7 @@ def test_die_haekchen_gehen_mit_dem_abgleich(client, datei):
 
 def test_unveraenderte_datei_wird_nicht_neu_eingelesen(client, datei):
     figurteile.ziehen()
-    assert figurteile.ziehen() == {"geholt": 0, "grund": "unverändert"}
+    assert figurteile.ziehen() == {"geholt": 0, "grund": "unverändert", "umgestellt": 0}
     assert datei[1]["If-None-Match"] == '"v1"'
     assert client.get("/api/figurteile/sw1423").json()["quelle"] == "katalog"
 
@@ -238,3 +238,60 @@ def test_sets_der_figur_kommen_zuerst_aus_der_datei(client, monkeypatch):
     # Weiß die Datei nichts, bleibt BrickLink der Rückfall.
     assert client.get("/api/fig_sets/sw1422").json()["sets"][0]["no"] == "x-1"
     assert gefragt == ["sw1422"]
+
+
+def _foto(item_id, buchstabe="c"):
+    with core.db() as conn:
+        conn.execute("INSERT INTO item_photos (item_type, item_id, url, added_at)"
+                     " VALUES ('minifig', ?, ?, 1)", (item_id, "/uploads/" + buchstabe * 32 + ".jpg"))
+
+
+def test_gespeicherte_fig_nummer_wird_umgestellt(client, datei):
+    """30.12.2026, Moff Gideon: Ein schon gespeicherter fig-Eintrag bleibt
+    nicht bei der Rebrickable-Nummer, sobald die Teiledatei die
+    BrickLink-Nummer eindeutig nennt. Anzahl, Zustand, UUID und Fotos
+    bleiben erhalten, der Stand steigt (die Apps holen es)."""
+    client.post("/api/collection", json={"item_id": "fig-016588", "item_type": "minifig",
+                                         "name": "Clone", "quantity": 3, "condition": "new"})
+    client.post("/api/wanted", json={"item_id": "fig-016587", "item_type": "minifig",
+                                     "name": "Clone mit Messer"})
+    _foto("fig-016588")
+    with core.db() as conn:
+        vorher = conn.execute("SELECT uuid, rev FROM collection").fetchone()
+    assert figurteile.ziehen()["umgestellt"] == 2
+    with core.db() as conn:
+        e = conn.execute("SELECT item_id, quantity, condition, uuid, rev FROM collection").fetchone()
+        w = conn.execute("SELECT item_id FROM wanted").fetchone()[0]
+        fotos = [x[0] for x in conn.execute("SELECT item_id FROM item_photos")]
+    assert (e["item_id"], e["quantity"], e["condition"], e["uuid"]) == ("sw1422", 3, "new", vorher["uuid"])
+    assert e["rev"] > vorher["rev"]
+    assert w == "sw1423" and fotos == ["sw1422"]
+
+
+def test_kein_doppelter_eintrag_beim_umstellen(client, datei):
+    for nr in ("fig-016588", "sw1422"):
+        client.post("/api/collection", json={"item_id": nr, "item_type": "minifig",
+                                             "name": "Clone", "quantity": 1, "condition": "used"})
+    _foto("fig-016588", "d")
+    assert figurteile.ziehen()["umgestellt"] == 0
+    with core.db() as conn:
+        assert sorted(x[0] for x in conn.execute("SELECT item_id FROM collection")) == \
+            ["fig-016588", "sw1422"]
+        assert [x[0] for x in conn.execute("SELECT item_id FROM item_photos")] == ["fig-016588"]
+
+
+def test_unklare_rebrickable_nummer_bleibt(client, monkeypatch):
+    zwei = DATEI.replace('"rb": "fig-016587"', '"rb": "fig-016588"')
+    monkeypatch.setattr(figurteile.requests, "get",
+                        lambda url, headers=None, **kw: Antwort(200, zwei, {"ETag": '"v2"'}))
+    client.post("/api/collection", json={"item_id": "fig-016588", "item_type": "minifig",
+                                         "name": "Clone", "quantity": 1, "condition": "used"})
+    assert figurteile.ziehen()["umgestellt"] == 0
+
+
+def test_auch_ohne_neue_datei_wird_umgestellt(client, datei):
+    figurteile.ziehen()
+    client.post("/api/collection", json={"item_id": "fig-016588", "item_type": "minifig",
+                                         "name": "Clone", "quantity": 1, "condition": "used"})
+    r = figurteile.ziehen()
+    assert r["grund"] == "unverändert" and r["umgestellt"] == 1

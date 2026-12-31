@@ -100,7 +100,11 @@ def ziehen() -> dict:
         r = hubpreise.katalog_datei("figurteile", kopf)
     core.set_setting("figurteile_geprueft_at", str(int(time.time())))
     if r.status_code == 304:
-        return {"geholt": 0, "grund": "unverändert"}
+        # Auch ohne neue Datei: Ein fig-Eintrag kann seit dem letzten Holen
+        # dazugekommen sein (ein Set geöffnet, eine Figur übernommen).
+        with core.db() as conn:
+            umgestellt = fig_umstellen(conn)
+        return {"geholt": 0, "grund": "unverändert", "umgestellt": umgestellt}
     if r.status_code == 404:
         # Noch nicht veröffentlicht – kein Fehler, nur nichts da.
         return {"geholt": 0, "grund": "keine Datei"}
@@ -145,12 +149,58 @@ def ziehen() -> dict:
                          " VALUES (?, ?, ?, ?)", teile)
         conn.executemany("INSERT OR REPLACE INTO figurteile (item_no, rb, teile, dg, sets)"
                          " VALUES (?, ?, ?, ?, ?)", figuren)
+        umgestellt = fig_umstellen(conn)
     core.set_setting("figurteile_farben", json.dumps(farben))
     core.set_setting("figurteile_farben_de", json.dumps(farben_de))
     if r.headers.get("ETag"):
         core.set_setting("figurteile_etag", r.headers["ETag"])
     core.set_setting("figurteile_geholt_at", str(int(time.time())))
-    return {"geholt": len(figuren)}
+    return {"geholt": len(figuren), "umgestellt": umgestellt}
+
+
+def fig_umstellen(conn) -> int:
+    """Gespeicherte Rebrickable-Nummern (fig-…) auf die BrickLink-Nummer
+    umstellen, die die Teiledatei eindeutig nennt (3.9.49).
+
+    **Anlass, 30.12.2026:** Moff Gideon aus 75459 stand als fig-017911 in der
+    Sammlung – ohne Name, ohne Preis. Seit der Katalogdienst die Zuordnung
+    kennt, zeigt ein frisch geöffnetes Set die BrickLink-Nummer, der schon
+    gespeicherte Eintrag blieb aber bei fig-…. Die Apps stellen ihre Einträge
+    selbst um; die SE tut es hier für ihre eigenen.
+
+    Nur wo genau eine BrickLink-Figur diese Rebrickable-Nummer trägt, und nur
+    wenn es den Eintrag unter der neuen Nummer nicht schon gibt (gleicher
+    Zustand in der Sammlung, gleiche Figur auf der Wunschliste) – dann bleibt
+    er, wie er ist, statt doppelt zu werden. Anzahl, Zustand, Kaufdaten und
+    UUID bleiben; das UPDATE hebt `rev`, so holen die Apps die neue Nummer.
+    """
+    import main
+    je_rb = {}
+    for r in conn.execute("SELECT item_no, rb FROM figurteile WHERE rb LIKE 'fig-%'"):
+        je_rb.setdefault(r["rb"].lower(), []).append(r["item_no"])
+    eindeutig = {rb: nrn[0] for rb, nrn in je_rb.items() if len(nrn) == 1}
+    if not eindeutig:
+        return 0
+    paare, n = set(), 0
+    for tabelle, gleich in (("collection", ("item_type", "condition")),
+                            ("wanted", ("item_type",)), ("shopping_items", ())):
+        for r in conn.execute(f"SELECT * FROM {tabelle} WHERE item_type = 'minifig'"
+                              " AND lower(item_id) LIKE 'fig-%'").fetchall():
+            neu = eindeutig.get(r["item_id"].lower())
+            if not neu:
+                continue
+            if gleich and conn.execute(
+                    f"SELECT 1 FROM {tabelle} WHERE item_id = ? AND "
+                    + " AND ".join(f"{s} = ?" for s in gleich),
+                    (neu, *(r[s] for s in gleich))).fetchone():
+                continue
+            conn.execute(f"UPDATE {tabelle} SET item_id = ?, price_updated_at = NULL"
+                         " WHERE id = ?", (neu, r["id"]))
+            paare.add((r["item_id"], neu))
+            n += 1
+    for alt, neu in paare:
+        main._nummer_mitnehmen(conn, "minifig", alt, neu)
+    return n
 
 
 # BrickLinks Mehrteiler tragen einen Zusatz „cNN“: 970c09 sind Hüfte und
